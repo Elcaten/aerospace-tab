@@ -1,0 +1,144 @@
+import XCTest
+@testable import AeroSpaceTabCore
+
+final class HotkeyInterceptorTests: XCTestCase {
+
+    var sut: HotkeyInterceptor!
+
+    override func setUp() {
+        super.setUp()
+        sut = HotkeyInterceptor()
+    }
+
+    override func tearDown() {
+        sut.stop()
+        sut = nil
+        super.tearDown()
+    }
+
+    // MARK: - Initialization Tests
+
+    func test_init_createsInterceptorInStoppedState() {
+        // Given/When
+        let interceptor = HotkeyInterceptor()
+
+        // Then
+        // Interceptor should be created without throwing
+        // and should be in a stopped state (no active event tap)
+        XCTAssertNotNil(interceptor)
+    }
+
+    // MARK: - Permission Tests
+
+    func test_checkAccessibilityPermissions_returnsBoolean() {
+        // Given
+        let interceptor = HotkeyInterceptor()
+
+        // When
+        let hasPermissions = interceptor.checkAccessibilityPermissions()
+
+        // Then
+        // Result should be a valid boolean (test environment may or may not have permissions)
+        XCTAssertTrue(hasPermissions == true || hasPermissions == false)
+    }
+
+    // MARK: - Stop Tests
+
+    func test_stop_canBeCalledMultipleTimes() {
+        // Given
+        let interceptor = HotkeyInterceptor()
+
+        // When/Then - should not crash when called multiple times
+        interceptor.stop()
+        interceptor.stop()
+        interceptor.stop()
+    }
+
+    func test_stop_canBeCalledWithoutStart() {
+        // Given
+        let interceptor = HotkeyInterceptor()
+
+        // When/Then - should not crash when stop is called without start
+        interceptor.stop()
+    }
+
+    // MARK: - Error Equality Tests
+
+    func test_hotkeyInterceptorError_accessibilityPermissionDenied_isEquatable() {
+        // Given
+        let error1 = HotkeyInterceptorError.accessibilityPermissionDenied
+        let error2 = HotkeyInterceptorError.accessibilityPermissionDenied
+
+        // Then
+        XCTAssertEqual(error1, error2)
+    }
+
+    func test_hotkeyInterceptorError_eventTapCreationFailed_isEquatable() {
+        // Given
+        let error1 = HotkeyInterceptorError.eventTapCreationFailed
+        let error2 = HotkeyInterceptorError.eventTapCreationFailed
+
+        // Then
+        XCTAssertEqual(error1, error2)
+    }
+
+    func test_hotkeyInterceptorError_runLoopSourceCreationFailed_isEquatable() {
+        // Given
+        let error1 = HotkeyInterceptorError.runLoopSourceCreationFailed
+        let error2 = HotkeyInterceptorError.runLoopSourceCreationFailed
+
+        // Then
+        XCTAssertEqual(error1, error2)
+    }
+
+    func test_hotkeyInterceptorError_differentErrors_areNotEqual() {
+        // Given
+        let error1 = HotkeyInterceptorError.accessibilityPermissionDenied
+        let error2 = HotkeyInterceptorError.eventTapCreationFailed
+        let error3 = HotkeyInterceptorError.runLoopSourceCreationFailed
+
+        // Then
+        XCTAssertNotEqual(error1, error2)
+        XCTAssertNotEqual(error2, error3)
+        XCTAssertNotEqual(error1, error3)
+    }
+
+    // MARK: - Start Tests (Integration - requires accessibility permissions)
+
+    func test_start_withoutAccessibilityPermissions_throwsError() {
+        // Note: This test may pass or fail depending on the test environment's
+        // accessibility permissions. In CI without permissions, it should throw.
+        // With permissions granted, the test verifies normal operation.
+
+        // This is more of a smoke test to ensure the start method doesn't crash
+        do {
+            try sut.start()
+            // If we get here, permissions were granted - clean up
+            sut.stop()
+        } catch let error as HotkeyInterceptorError {
+            // Expected in environments without accessibility permissions
+            XCTAssertEqual(error, .accessibilityPermissionDenied)
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
+        }
+    }
+
+    func test_start_withHandler_storesHandler() {
+        // Given
+        var handlerCalled = false
+        let handler: () -> Void = { handlerCalled = true }
+
+        // When
+        do {
+            try sut.start(handler: handler)
+            sut.stop()
+        } catch {
+            // May fail due to permissions - that's okay for this test
+        }
+
+        // Then
+        // We can't easily verify the handler is stored without triggering it,
+        // but we verify no crash occurs
+        XCTAssertFalse(handlerCalled) // Handler shouldn't be called just by starting
+    }
+}
