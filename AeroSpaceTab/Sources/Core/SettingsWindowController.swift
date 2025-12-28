@@ -13,6 +13,7 @@ public final class SettingsWindowController: NSWindowController {
 
     private let enabledSwitch = NSSwitch()
     private let renderStylePopup = NSPopUpButton()
+    private let sortOrderPopup = NSPopUpButton()
 
     // MARK: - Init
 
@@ -20,7 +21,7 @@ public final class SettingsWindowController: NSWindowController {
         self.settings = settings
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 320, height: 180),
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 220),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -91,6 +92,18 @@ public final class SettingsWindowController: NSWindowController {
         let styleRow = createRow(label: styleLabel, control: renderStylePopup)
         containerView.addSubview(styleRow)
 
+        // Sort Order row
+        let sortLabel = createLabel("Sort Order:")
+        sortOrderPopup.removeAllItems()
+        for order in SortOrder.allCases {
+            sortOrderPopup.addItem(withTitle: order.displayName)
+        }
+        sortOrderPopup.target = self
+        sortOrderPopup.action = #selector(sortOrderChanged)
+
+        let sortRow = createRow(label: sortLabel, control: sortOrderPopup)
+        containerView.addSubview(sortRow)
+
         // Quit button
         let quitButton = NSButton(title: "Quit AeroSpace Tab", target: self, action: #selector(quitApp))
         quitButton.bezelStyle = .rounded
@@ -107,7 +120,11 @@ public final class SettingsWindowController: NSWindowController {
             styleRow.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
             styleRow.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
 
-            quitButton.topAnchor.constraint(greaterThanOrEqualTo: styleRow.bottomAnchor, constant: 24),
+            sortRow.topAnchor.constraint(equalTo: styleRow.bottomAnchor, constant: 16),
+            sortRow.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+            sortRow.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+
+            quitButton.topAnchor.constraint(greaterThanOrEqualTo: sortRow.bottomAnchor, constant: 24),
             quitButton.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
             quitButton.bottomAnchor.constraint(equalTo: containerView.bottomAnchor)
         ])
@@ -150,6 +167,9 @@ public final class SettingsWindowController: NSWindowController {
         if let index = RenderStyle.allCases.firstIndex(of: settings.renderStyle) {
             renderStylePopup.selectItem(at: index)
         }
+        if let index = SortOrder.allCases.firstIndex(of: settings.sortOrder) {
+            sortOrderPopup.selectItem(at: index)
+        }
     }
 
     // MARK: - Actions
@@ -163,6 +183,14 @@ public final class SettingsWindowController: NSWindowController {
         let index = renderStylePopup.indexOfSelectedItem
         if index >= 0 && index < RenderStyle.allCases.count {
             settings.renderStyle = RenderStyle.allCases[index]
+            onSettingsChanged?(settings)
+        }
+    }
+
+    @objc private func sortOrderChanged() {
+        let index = sortOrderPopup.indexOfSelectedItem
+        if index >= 0 && index < SortOrder.allCases.count {
+            settings.sortOrder = SortOrder.allCases[index]
             onSettingsChanged?(settings)
         }
     }

@@ -15,6 +15,21 @@ public enum RenderStyle: String, CaseIterable, Sendable {
     }
 }
 
+/// Sort order for windows in the app switcher
+public enum SortOrder: String, CaseIterable, Sendable {
+    case lastUsed = "lastUsed"
+    case alphabetical = "alphabetical"
+
+    public var displayName: String {
+        switch self {
+        case .lastUsed:
+            return "Last Used"
+        case .alphabetical:
+            return "Alphabetical"
+        }
+    }
+}
+
 /// Manages app settings with UserDefaults persistence
 public final class Settings: @unchecked Sendable {
 
@@ -27,6 +42,7 @@ public final class Settings: @unchecked Sendable {
     private enum Keys {
         static let isEnabled = "isEnabled"
         static let renderStyle = "renderStyle"
+        static let sortOrder = "sortOrder"
     }
 
     // MARK: - Notifications
@@ -43,7 +59,8 @@ public final class Settings: @unchecked Sendable {
     private func registerDefaults() {
         defaults.register(defaults: [
             Keys.isEnabled: false,
-            Keys.renderStyle: RenderStyle.horizontal.rawValue
+            Keys.renderStyle: RenderStyle.horizontal.rawValue,
+            Keys.sortOrder: SortOrder.lastUsed.rawValue
         ])
     }
 
@@ -64,6 +81,17 @@ public final class Settings: @unchecked Sendable {
         }
         set {
             defaults.set(newValue.rawValue, forKey: Keys.renderStyle)
+            notifyChange()
+        }
+    }
+
+    public var sortOrder: SortOrder {
+        get {
+            let rawValue = defaults.string(forKey: Keys.sortOrder) ?? SortOrder.lastUsed.rawValue
+            return SortOrder(rawValue: rawValue) ?? .lastUsed
+        }
+        set {
+            defaults.set(newValue.rawValue, forKey: Keys.sortOrder)
             notifyChange()
         }
     }

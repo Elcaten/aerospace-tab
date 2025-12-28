@@ -12,11 +12,16 @@ public final class AppSwitcherController {
 
     private let aerospaceClient: AeroSpaceClientProtocol
     private let panel: AppSwitcherPanel
+    private let windowOrderTracker: WindowOrderTracker
     private var state: State = .idle
 
-    public init(aerospaceClient: AeroSpaceClientProtocol? = nil) {
+    public init(
+        aerospaceClient: AeroSpaceClientProtocol? = nil,
+        windowOrderTracker: WindowOrderTracker? = nil
+    ) {
         self.aerospaceClient = aerospaceClient ?? AeroSpaceClient()
         self.panel = AppSwitcherPanel()
+        self.windowOrderTracker = windowOrderTracker ?? WindowOrderTracker.shared
     }
 
     /// Called when Cmd+Tab is pressed (initial activation)
@@ -37,14 +42,17 @@ public final class AppSwitcherController {
                 return
             }
 
+            // Sort windows based on settings
+            let sortedWindows = sortWindows(windows)
+
             // Get render style from settings
             let renderStyle = Settings.shared.renderStyle
 
-            panel.setWindows(windows, renderStyle: renderStyle)
+            panel.setWindows(sortedWindows, renderStyle: renderStyle)
             panel.showPanel()
 
             // If there's more than one window, select the second one (next window)
-            if windows.count > 1 {
+            if sortedWindows.count > 1 {
                 panel.selectNext()
             }
         } catch {
@@ -72,6 +80,9 @@ public final class AppSwitcherController {
         panel.hidePanel()
 
         if let selectedWindow = panel.selectedWindow {
+            // Record this window as most recently used
+            windowOrderTracker.recordWindowFocused(selectedWindow.windowId)
+
             do {
                 try await aerospaceClient.focusWindow(windowId: selectedWindow.windowId)
             } catch {
@@ -99,6 +110,43 @@ public final class AppSwitcherController {
     private func fetchCurrentWorkspaceWindows() async throws -> [WindowInfo] {
         let workspace = try await aerospaceClient.getFocusedWorkspace()
         let windows = try await aerospaceClient.listWindowsInWorkspace(workspace)
+
+        // Prune stale windows from tracker
+        let activeIds = Set(windows.map { $0.windowId })
+        windowOrderTracker.pruneStaleWindows(activeWindowIds: activeIds)
+
         return windows
+    }
+
+    private func sortWindows(_ windows: [WindowInfo]) -> [WindowInfo] {
+        let sortOrder = Settings.shared.sortOrder
+
+        switch sortOrder {
+        case .lastUsed:
+            return windowOrderTracker.sortByLastUsed(windows)
+        case .alphabetical:
+            return sortWindowsAlphabetically(windows)
+        }
+    }
+
+    private func sortWindowsAlphabetically(_ windows: [WindowInfo]) -> [WindowInfo] {
+        return windows.sorted { window1, window2 in
+            // First compare by app name
+            let appComparison = window1.appName.localizedCaseInsensitiveCompare(window2.appName)
+            if appComparison != .orderedSame {
+                return appComparison == .orderedAscending
+            }
+
+            // Then by window title (if both have titles)
+            let title1 = window1.windowTitle ?? ""
+            let title2 = window2.windowTitle ?? ""
+            let titleComparison = title1.localizedCaseInsensitiveCompare(title2)
+            if titleComparison != .orderedSame {
+                return titleComparison == .orderedAscending
+            }
+
+            // Finally by window ID for stability
+            return window1.windowId < window2.windowId
+        }
     }
 }

@@ -2,6 +2,15 @@ import XCTest
 @testable import AeroSpaceTabCore
 @testable import AeroSpaceTabFeatures
 
+// Test-specific Settings for isolated testing
+final class TestSettings {
+    static func reset(defaults: UserDefaults) {
+        defaults.removeObject(forKey: "sortOrder")
+        defaults.removeObject(forKey: "renderStyle")
+        defaults.removeObject(forKey: "isEnabled")
+    }
+}
+
 /// Mock AeroSpace client for testing
 final class MockAeroSpaceClient: AeroSpaceClientProtocol, @unchecked Sendable {
     var listWindowsResult: Result<[WindowInfo], Error> = .success([])
@@ -44,16 +53,19 @@ final class AppSwitcherControllerTests: XCTestCase {
     // MARK: - Helper
 
     @MainActor
-    private func makeSUT(client: MockAeroSpaceClient = MockAeroSpaceClient()) -> (AppSwitcherController, MockAeroSpaceClient) {
-        let controller = AppSwitcherController(aerospaceClient: client)
-        return (controller, client)
+    private func makeSUT(
+        client: MockAeroSpaceClient = MockAeroSpaceClient(),
+        windowOrderTracker: WindowOrderTracker = WindowOrderTracker()
+    ) -> (AppSwitcherController, MockAeroSpaceClient, WindowOrderTracker) {
+        let controller = AppSwitcherController(aerospaceClient: client, windowOrderTracker: windowOrderTracker)
+        return (controller, client, windowOrderTracker)
     }
 
     // MARK: - Initial State Tests
 
     @MainActor
     func test_initialState_isIdle() {
-        let (sut, _) = makeSUT()
+        let (sut, _, _) = makeSUT()
         XCTAssertEqual(sut.currentState, .idle)
         sut.cancel()
     }
@@ -65,7 +77,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let mockClient = MockAeroSpaceClient()
         let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
 
         await sut.activate()
 
@@ -79,7 +91,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         mockClient.getFocusedWorkspaceResult = .success("3")
         let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
 
         await sut.activate()
 
@@ -93,7 +105,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let mockClient = MockAeroSpaceClient()
         let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
 
         await sut.activate()
 
@@ -105,7 +117,7 @@ final class AppSwitcherControllerTests: XCTestCase {
     func test_activate_withNoWindows_staysIdle() async {
         let mockClient = MockAeroSpaceClient()
         mockClient.listWindowsInWorkspaceResult = .success([])
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
 
         await sut.activate()
 
@@ -118,7 +130,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let window1 = WindowInfo(windowId: 1, appName: "Safari", windowTitle: "Tab 1")
         let window2 = WindowInfo(windowId: 2, appName: "Safari", windowTitle: "Tab 2")
         mockClient.listWindowsInWorkspaceResult = .success([window1, window2])
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
 
         await sut.activate()
         XCTAssertEqual(sut.currentState, .active)
@@ -137,7 +149,7 @@ final class AppSwitcherControllerTests: XCTestCase {
     func test_activate_withError_staysIdle() async {
         let mockClient = MockAeroSpaceClient()
         mockClient.getFocusedWorkspaceResult = .failure(AeroSpaceClientError.aerospaceNotInstalled)
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
 
         await sut.activate()
 
@@ -148,7 +160,7 @@ final class AppSwitcherControllerTests: XCTestCase {
 
     @MainActor
     func test_selectNext_whenIdle_doesNothing() {
-        let (sut, _) = makeSUT()
+        let (sut, _, _) = makeSUT()
 
         sut.selectNext()
 
@@ -160,7 +172,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let mockClient = MockAeroSpaceClient()
         let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
         await sut.activate()
 
         sut.selectNext()
@@ -173,7 +185,7 @@ final class AppSwitcherControllerTests: XCTestCase {
 
     @MainActor
     func test_selectPrevious_whenIdle_doesNothing() {
-        let (sut, _) = makeSUT()
+        let (sut, _, _) = makeSUT()
 
         sut.selectPrevious()
 
@@ -185,7 +197,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let mockClient = MockAeroSpaceClient()
         let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
         await sut.activate()
 
         sut.selectPrevious()
@@ -199,7 +211,7 @@ final class AppSwitcherControllerTests: XCTestCase {
     @MainActor
     func test_commit_whenIdle_doesNothing() async {
         let mockClient = MockAeroSpaceClient()
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
 
         await sut.commit()
 
@@ -212,7 +224,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let mockClient = MockAeroSpaceClient()
         let window = WindowInfo(windowId: 42, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
         await sut.activate()
 
         await sut.commit()
@@ -226,7 +238,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let mockClient = MockAeroSpaceClient()
         let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
         await sut.activate()
         XCTAssertEqual(sut.currentState, .active)
 
@@ -241,7 +253,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
         mockClient.focusWindowResult = .failure(AeroSpaceClientError.commandFailed("focus failed"))
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
         await sut.activate()
 
         await sut.commit()
@@ -253,7 +265,7 @@ final class AppSwitcherControllerTests: XCTestCase {
 
     @MainActor
     func test_cancel_whenIdle_doesNothing() {
-        let (sut, _) = makeSUT()
+        let (sut, _, _) = makeSUT()
 
         sut.cancel()
 
@@ -265,7 +277,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let mockClient = MockAeroSpaceClient()
         let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
         await sut.activate()
         XCTAssertEqual(sut.currentState, .active)
 
@@ -279,7 +291,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let mockClient = MockAeroSpaceClient()
         let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
         await sut.activate()
 
         sut.cancel()
@@ -304,7 +316,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let chromeWindow2 = WindowInfo(windowId: 2, appName: "Google Chrome", windowTitle: "Tab 2")
         let chromeWindow3 = WindowInfo(windowId: 3, appName: "Google Chrome", windowTitle: "Tab 3")
         mockClient.listWindowsInWorkspaceResult = .success([chromeWindow1, chromeWindow2, chromeWindow3])
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
 
         await sut.activate()
 
@@ -319,7 +331,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let window1 = WindowInfo(windowId: 100, appName: "Safari", windowTitle: "Window 1")
         let window2 = WindowInfo(windowId: 200, appName: "Safari", windowTitle: "Window 2")
         mockClient.listWindowsInWorkspaceResult = .success([window1, window2])
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
 
         await sut.activate()
         // After activate with 2 windows, selection moves to second window
@@ -337,7 +349,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let window1 = WindowInfo(windowId: 1, appName: "Safari", windowTitle: "Tab 1")
         let window2 = WindowInfo(windowId: 2, appName: "Terminal", windowTitle: "bash")
         mockClient.listWindowsInWorkspaceResult = .success([window1, window2])
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
 
         await sut.activate()
         XCTAssertEqual(sut.currentState, .active)
@@ -356,7 +368,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let mockClient = MockAeroSpaceClient()
         let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
 
         await sut.activate()
         XCTAssertEqual(sut.currentState, .active)
@@ -372,7 +384,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let mockClient = MockAeroSpaceClient()
         let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
 
         // First cycle
         await sut.activate()
@@ -400,7 +412,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let window2 = WindowInfo(windowId: 20, appName: "Chrome", windowTitle: "GitHub")
         let window3 = WindowInfo(windowId: 30, appName: "Chrome", windowTitle: "Docs")
         mockClient.listWindowsInWorkspaceResult = .success([window1, window2, window3])
-        let (sut, _) = makeSUT(client: mockClient)
+        let (sut, _, _) = makeSUT(client: mockClient)
 
         await sut.activate()
         // After activate, selection is on window2 (index 1)
@@ -415,5 +427,159 @@ final class AppSwitcherControllerTests: XCTestCase {
 
         // Should have focused window1 (id: 10) after cycling through all
         XCTAssertEqual(mockClient.lastFocusedWindowId, 10)
+    }
+
+    // MARK: - Sorting Tests
+
+    @MainActor
+    func test_commit_recordsWindowInTracker() async {
+        let mockClient = MockAeroSpaceClient()
+        let tracker = WindowOrderTracker()
+        let window = WindowInfo(windowId: 42, appName: "Safari", windowTitle: nil)
+        mockClient.listWindowsInWorkspaceResult = .success([window])
+        let (sut, _, _) = makeSUT(client: mockClient, windowOrderTracker: tracker)
+
+        await sut.activate()
+        await sut.commit()
+
+        // Window should be recorded in tracker
+        XCTAssertEqual(tracker.orderRank(for: 42), 0)
+    }
+
+    @MainActor
+    func test_commit_multipleWindows_recordsMostRecentlyFocused() async {
+        let mockClient = MockAeroSpaceClient()
+        let tracker = WindowOrderTracker()
+        let window1 = WindowInfo(windowId: 100, appName: "Safari", windowTitle: nil)
+        let window2 = WindowInfo(windowId: 200, appName: "Chrome", windowTitle: nil)
+        mockClient.listWindowsInWorkspaceResult = .success([window1, window2])
+        let (sut, _, _) = makeSUT(client: mockClient, windowOrderTracker: tracker)
+
+        // First commit - window2 is selected (activate selects second)
+        await sut.activate()
+        await sut.commit()
+        XCTAssertEqual(tracker.orderRank(for: 200), 0)
+
+        // Second commit - window1 is now selected
+        mockClient.listWindowsInWorkspaceResult = .success([window1, window2])
+        await sut.activate()
+        await sut.commit()
+
+        // Window1 should now be most recent
+        XCTAssertEqual(tracker.orderRank(for: 100), 0)
+        XCTAssertEqual(tracker.orderRank(for: 200), 1)
+    }
+
+    @MainActor
+    func test_activate_sortsByLastUsed_whenSettingEnabled() async {
+        let mockClient = MockAeroSpaceClient()
+        let tracker = WindowOrderTracker()
+
+        // Pre-populate tracker with order: 300, 100, 200
+        tracker.recordWindowFocused(200)
+        tracker.recordWindowFocused(100)
+        tracker.recordWindowFocused(300)
+
+        // Set sort order to lastUsed
+        Settings.shared.sortOrder = .lastUsed
+
+        let window1 = WindowInfo(windowId: 100, appName: "App A", windowTitle: nil)
+        let window2 = WindowInfo(windowId: 200, appName: "App B", windowTitle: nil)
+        let window3 = WindowInfo(windowId: 300, appName: "App C", windowTitle: nil)
+        mockClient.listWindowsInWorkspaceResult = .success([window1, window2, window3])
+
+        let (sut, _, _) = makeSUT(client: mockClient, windowOrderTracker: tracker)
+
+        await sut.activate()
+        // With lastUsed sorting: order should be [300, 100, 200]
+        // After activate selects second item, that would be window 100
+        await sut.commit()
+
+        XCTAssertEqual(mockClient.lastFocusedWindowId, 100)
+        sut.cancel()
+
+        // Reset settings
+        Settings.shared.sortOrder = .lastUsed
+    }
+
+    @MainActor
+    func test_activate_sortsAlphabetically_whenSettingEnabled() async {
+        let mockClient = MockAeroSpaceClient()
+        let tracker = WindowOrderTracker()
+
+        // Set sort order to alphabetical
+        Settings.shared.sortOrder = .alphabetical
+
+        // Windows in non-alphabetical order
+        let windowZ = WindowInfo(windowId: 100, appName: "Zed", windowTitle: nil)
+        let windowA = WindowInfo(windowId: 200, appName: "Alfred", windowTitle: nil)
+        let windowM = WindowInfo(windowId: 300, appName: "Mail", windowTitle: nil)
+        mockClient.listWindowsInWorkspaceResult = .success([windowZ, windowA, windowM])
+
+        let (sut, _, _) = makeSUT(client: mockClient, windowOrderTracker: tracker)
+
+        await sut.activate()
+        // With alphabetical sorting: order should be [Alfred, Mail, Zed]
+        // After activate selects second item, that would be Mail (300)
+        await sut.commit()
+
+        XCTAssertEqual(mockClient.lastFocusedWindowId, 300) // Mail
+        sut.cancel()
+
+        // Reset settings
+        Settings.shared.sortOrder = .lastUsed
+    }
+
+    @MainActor
+    func test_alphabeticalSort_sameAppName_sortsByWindowTitle() async {
+        let mockClient = MockAeroSpaceClient()
+        let tracker = WindowOrderTracker()
+
+        Settings.shared.sortOrder = .alphabetical
+
+        // Same app, different titles
+        let window1 = WindowInfo(windowId: 100, appName: "Chrome", windowTitle: "Zzz Tab")
+        let window2 = WindowInfo(windowId: 200, appName: "Chrome", windowTitle: "Aaa Tab")
+        let window3 = WindowInfo(windowId: 300, appName: "Chrome", windowTitle: "Mmm Tab")
+        mockClient.listWindowsInWorkspaceResult = .success([window1, window2, window3])
+
+        let (sut, _, _) = makeSUT(client: mockClient, windowOrderTracker: tracker)
+
+        await sut.activate()
+        // Alphabetical by title: [Aaa(200), Mmm(300), Zzz(100)]
+        // After activate selects second, that would be Mmm (300)
+        await sut.commit()
+
+        XCTAssertEqual(mockClient.lastFocusedWindowId, 300) // Mmm Tab
+        sut.cancel()
+
+        // Reset settings
+        Settings.shared.sortOrder = .lastUsed
+    }
+
+    @MainActor
+    func test_activate_prunesStaleWindows() async {
+        let mockClient = MockAeroSpaceClient()
+        let tracker = WindowOrderTracker()
+
+        // Pre-populate with windows including one that no longer exists
+        tracker.recordWindowFocused(100)
+        tracker.recordWindowFocused(999) // This one won't be in the window list
+        tracker.recordWindowFocused(200)
+
+        let window1 = WindowInfo(windowId: 100, appName: "App A", windowTitle: nil)
+        let window2 = WindowInfo(windowId: 200, appName: "App B", windowTitle: nil)
+        mockClient.listWindowsInWorkspaceResult = .success([window1, window2])
+
+        let (sut, _, _) = makeSUT(client: mockClient, windowOrderTracker: tracker)
+
+        await sut.activate()
+        sut.cancel()
+
+        // Window 999 should have been pruned
+        XCTAssertNil(tracker.orderRank(for: 999))
+        // Active windows should still be tracked
+        XCTAssertNotNil(tracker.orderRank(for: 100))
+        XCTAssertNotNil(tracker.orderRank(for: 200))
     }
 }
