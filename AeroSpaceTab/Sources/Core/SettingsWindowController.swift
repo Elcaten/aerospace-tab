@@ -1,35 +1,52 @@
 import AppKit
 
-/// Controller for the settings window, following macOS HIG
+/// Controller for the settings window, following macOS Human Interface Guidelines
 @MainActor
 public final class SettingsWindowController: NSWindowController {
 
+    // MARK: - Types
+
     public typealias SettingsChangedHandler = (Settings) -> Void
+
+    // MARK: - Properties
 
     private var onSettingsChanged: SettingsChangedHandler?
     private let settings: Settings
 
-    // MARK: - UI Elements
-
+    // UI Elements
     private let enabledSwitch = NSSwitch()
     private let renderStylePopup = NSPopUpButton()
     private let sortOrderPopup = NSPopUpButton()
 
-    // MARK: - Init
+    // MARK: - Constants
+
+    private enum Layout {
+        static let windowWidth: CGFloat = 360
+        static let windowHeight: CGFloat = 320
+        static let padding: CGFloat = 20
+        static let rowSpacing: CGFloat = 16
+        static let labelWidth: CGFloat = 130
+        static let controlSpacing: CGFloat = 12
+    }
+
+    // MARK: - Initialization
 
     public init(settings: Settings = .shared) {
         self.settings = settings
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 320, height: 220),
+            contentRect: NSRect(x: 0, y: 0, width: Layout.windowWidth, height: Layout.windowHeight),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
         )
 
-        window.title = "AeroSpace Tab Settings"
+        window.title = "AeroSpace Tab"
         window.isReleasedWhenClosed = false
         window.center()
+
+        // Set minimum size
+        window.minSize = NSSize(width: Layout.windowWidth, height: Layout.windowHeight)
 
         super.init(window: window)
 
@@ -51,34 +68,81 @@ public final class SettingsWindowController: NSWindowController {
 
     /// Shows the settings window and brings it to front
     public func showWindow() {
+        loadSettings() // Refresh settings in case they changed externally
         window?.center()
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    // MARK: - Setup
+    // MARK: - UI Setup
 
     private func setupUI() {
         guard let contentView = window?.contentView else { return }
 
+        contentView.wantsLayer = true
+
+        // Main container with padding
         let containerView = NSView()
         containerView.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(containerView)
 
         NSLayoutConstraint.activate([
-            containerView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 20),
-            containerView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 20),
-            containerView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -20),
-            containerView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -20)
+            containerView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: Layout.padding),
+            containerView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Layout.padding),
+            containerView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Layout.padding),
+            containerView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -Layout.padding)
         ])
 
-        // Enable/Disable row
+        // Create sections
+        let settingsSection = createSettingsSection()
+        let aboutSection = createAboutSection()
+        let buttonSection = createButtonSection()
+
+        containerView.addSubview(settingsSection)
+        containerView.addSubview(aboutSection)
+        containerView.addSubview(buttonSection)
+
+        // Layout sections
+        NSLayoutConstraint.activate([
+            settingsSection.topAnchor.constraint(equalTo: containerView.topAnchor),
+            settingsSection.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+            settingsSection.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+
+            aboutSection.topAnchor.constraint(equalTo: settingsSection.bottomAnchor, constant: Layout.rowSpacing * 1.5),
+            aboutSection.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+            aboutSection.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+
+            buttonSection.topAnchor.constraint(greaterThanOrEqualTo: aboutSection.bottomAnchor, constant: Layout.rowSpacing),
+            buttonSection.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+            buttonSection.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+            buttonSection.bottomAnchor.constraint(equalTo: containerView.bottomAnchor)
+        ])
+    }
+
+    private func createSettingsSection() -> NSView {
+        let section = NSView()
+        section.translatesAutoresizingMaskIntoConstraints = false
+
+        // Section title
+        let titleLabel = NSTextField(labelWithString: "Settings")
+        titleLabel.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        titleLabel.textColor = .labelColor
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        section.addSubview(titleLabel)
+
+        // Separator
+        let separator = NSBox()
+        separator.boxType = .separator
+        separator.translatesAutoresizingMaskIntoConstraints = false
+        section.addSubview(separator)
+
+        // Enable row
         let enabledLabel = createLabel("Enable Tab Switcher:")
         enabledSwitch.target = self
         enabledSwitch.action = #selector(enabledSwitchChanged)
-
+        enabledSwitch.controlSize = .regular
         let enabledRow = createRow(label: enabledLabel, control: enabledSwitch)
-        containerView.addSubview(enabledRow)
+        section.addSubview(enabledRow)
 
         // Render Style row
         let styleLabel = createLabel("Switcher Style:")
@@ -88,9 +152,8 @@ public final class SettingsWindowController: NSWindowController {
         }
         renderStylePopup.target = self
         renderStylePopup.action = #selector(renderStyleChanged)
-
         let styleRow = createRow(label: styleLabel, control: renderStylePopup)
-        containerView.addSubview(styleRow)
+        section.addSubview(styleRow)
 
         // Sort Order row
         let sortLabel = createLabel("Sort Order:")
@@ -100,40 +163,124 @@ public final class SettingsWindowController: NSWindowController {
         }
         sortOrderPopup.target = self
         sortOrderPopup.action = #selector(sortOrderChanged)
-
         let sortRow = createRow(label: sortLabel, control: sortOrderPopup)
-        containerView.addSubview(sortRow)
+        section.addSubview(sortRow)
+
+        // Layout
+        NSLayoutConstraint.activate([
+            titleLabel.topAnchor.constraint(equalTo: section.topAnchor),
+            titleLabel.leadingAnchor.constraint(equalTo: section.leadingAnchor),
+
+            separator.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 6),
+            separator.leadingAnchor.constraint(equalTo: section.leadingAnchor),
+            separator.trailingAnchor.constraint(equalTo: section.trailingAnchor),
+
+            enabledRow.topAnchor.constraint(equalTo: separator.bottomAnchor, constant: Layout.rowSpacing),
+            enabledRow.leadingAnchor.constraint(equalTo: section.leadingAnchor),
+            enabledRow.trailingAnchor.constraint(equalTo: section.trailingAnchor),
+
+            styleRow.topAnchor.constraint(equalTo: enabledRow.bottomAnchor, constant: Layout.rowSpacing),
+            styleRow.leadingAnchor.constraint(equalTo: section.leadingAnchor),
+            styleRow.trailingAnchor.constraint(equalTo: section.trailingAnchor),
+
+            sortRow.topAnchor.constraint(equalTo: styleRow.bottomAnchor, constant: Layout.rowSpacing),
+            sortRow.leadingAnchor.constraint(equalTo: section.leadingAnchor),
+            sortRow.trailingAnchor.constraint(equalTo: section.trailingAnchor),
+            sortRow.bottomAnchor.constraint(equalTo: section.bottomAnchor)
+        ])
+
+        return section
+    }
+
+    private func createAboutSection() -> NSView {
+        let section = NSView()
+        section.translatesAutoresizingMaskIntoConstraints = false
+
+        // Section title
+        let titleLabel = NSTextField(labelWithString: "About")
+        titleLabel.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        titleLabel.textColor = .labelColor
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        section.addSubview(titleLabel)
+
+        // Separator
+        let separator = NSBox()
+        separator.boxType = .separator
+        separator.translatesAutoresizingMaskIntoConstraints = false
+        section.addSubview(separator)
+
+        // App info
+        let versionString = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"
+        let buildString = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+
+        let infoText = """
+            AeroSpace Tab v\(versionString) (\(buildString))
+
+            A workspace-aware window switcher for AeroSpace.
+            Press Cmd+Tab to switch between windows in the current workspace.
+            """
+
+        let infoLabel = NSTextField(wrappingLabelWithString: infoText)
+        infoLabel.font = NSFont.systemFont(ofSize: 11)
+        infoLabel.textColor = .secondaryLabelColor
+        infoLabel.translatesAutoresizingMaskIntoConstraints = false
+        infoLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        section.addSubview(infoLabel)
+
+        // Layout
+        NSLayoutConstraint.activate([
+            titleLabel.topAnchor.constraint(equalTo: section.topAnchor),
+            titleLabel.leadingAnchor.constraint(equalTo: section.leadingAnchor),
+
+            separator.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 6),
+            separator.leadingAnchor.constraint(equalTo: section.leadingAnchor),
+            separator.trailingAnchor.constraint(equalTo: section.trailingAnchor),
+
+            infoLabel.topAnchor.constraint(equalTo: separator.bottomAnchor, constant: 10),
+            infoLabel.leadingAnchor.constraint(equalTo: section.leadingAnchor),
+            infoLabel.trailingAnchor.constraint(equalTo: section.trailingAnchor),
+            infoLabel.bottomAnchor.constraint(equalTo: section.bottomAnchor)
+        ])
+
+        return section
+    }
+
+    private func createButtonSection() -> NSView {
+        let section = NSView()
+        section.translatesAutoresizingMaskIntoConstraints = false
 
         // Quit button
         let quitButton = NSButton(title: "Quit AeroSpace Tab", target: self, action: #selector(quitApp))
         quitButton.bezelStyle = .rounded
         quitButton.translatesAutoresizingMaskIntoConstraints = false
-        containerView.addSubview(quitButton)
+        section.addSubview(quitButton)
+
+        // Open Accessibility Settings button
+        let accessibilityButton = NSButton(title: "Open Accessibility Settings", target: self, action: #selector(openAccessibilitySettings))
+        accessibilityButton.bezelStyle = .rounded
+        accessibilityButton.translatesAutoresizingMaskIntoConstraints = false
+        section.addSubview(accessibilityButton)
 
         // Layout
         NSLayoutConstraint.activate([
-            enabledRow.topAnchor.constraint(equalTo: containerView.topAnchor),
-            enabledRow.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
-            enabledRow.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+            accessibilityButton.topAnchor.constraint(equalTo: section.topAnchor),
+            accessibilityButton.centerXAnchor.constraint(equalTo: section.centerXAnchor),
 
-            styleRow.topAnchor.constraint(equalTo: enabledRow.bottomAnchor, constant: 16),
-            styleRow.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
-            styleRow.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
-
-            sortRow.topAnchor.constraint(equalTo: styleRow.bottomAnchor, constant: 16),
-            sortRow.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
-            sortRow.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
-
-            quitButton.topAnchor.constraint(greaterThanOrEqualTo: sortRow.bottomAnchor, constant: 24),
-            quitButton.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
-            quitButton.bottomAnchor.constraint(equalTo: containerView.bottomAnchor)
+            quitButton.topAnchor.constraint(equalTo: accessibilityButton.bottomAnchor, constant: 10),
+            quitButton.centerXAnchor.constraint(equalTo: section.centerXAnchor),
+            quitButton.bottomAnchor.constraint(equalTo: section.bottomAnchor)
         ])
+
+        return section
     }
+
+    // MARK: - Helper Methods
 
     private func createLabel(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
         label.font = NSFont.systemFont(ofSize: 13)
         label.alignment = .right
+        label.textColor = .labelColor
         return label
     }
 
@@ -148,13 +295,13 @@ public final class SettingsWindowController: NSWindowController {
         row.addSubview(control)
 
         NSLayoutConstraint.activate([
-            row.heightAnchor.constraint(equalToConstant: 24),
+            row.heightAnchor.constraint(greaterThanOrEqualToConstant: 24),
 
             label.leadingAnchor.constraint(equalTo: row.leadingAnchor),
             label.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            label.widthAnchor.constraint(equalToConstant: 140),
+            label.widthAnchor.constraint(equalToConstant: Layout.labelWidth),
 
-            control.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 12),
+            control.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: Layout.controlSpacing),
             control.centerYAnchor.constraint(equalTo: row.centerYAnchor),
             control.trailingAnchor.constraint(lessThanOrEqualTo: row.trailingAnchor)
         ])
@@ -164,9 +311,11 @@ public final class SettingsWindowController: NSWindowController {
 
     private func loadSettings() {
         enabledSwitch.state = settings.isEnabled ? .on : .off
+
         if let index = RenderStyle.allCases.firstIndex(of: settings.renderStyle) {
             renderStylePopup.selectItem(at: index)
         }
+
         if let index = SortOrder.allCases.firstIndex(of: settings.sortOrder) {
             sortOrderPopup.selectItem(at: index)
         }
@@ -175,27 +324,40 @@ public final class SettingsWindowController: NSWindowController {
     // MARK: - Actions
 
     @objc private func enabledSwitchChanged() {
-        settings.isEnabled = (enabledSwitch.state == .on)
+        let newValue = (enabledSwitch.state == .on)
+        settings.isEnabled = newValue
         onSettingsChanged?(settings)
+        Logger.info("Settings: isEnabled changed to \(newValue)", category: .settings)
     }
 
     @objc private func renderStyleChanged() {
         let index = renderStylePopup.indexOfSelectedItem
         if index >= 0 && index < RenderStyle.allCases.count {
-            settings.renderStyle = RenderStyle.allCases[index]
+            let newValue = RenderStyle.allCases[index]
+            settings.renderStyle = newValue
             onSettingsChanged?(settings)
+            Logger.info("Settings: renderStyle changed to \(newValue.displayName)", category: .settings)
         }
     }
 
     @objc private func sortOrderChanged() {
         let index = sortOrderPopup.indexOfSelectedItem
         if index >= 0 && index < SortOrder.allCases.count {
-            settings.sortOrder = SortOrder.allCases[index]
+            let newValue = SortOrder.allCases[index]
+            settings.sortOrder = newValue
             onSettingsChanged?(settings)
+            Logger.info("Settings: sortOrder changed to \(newValue.displayName)", category: .settings)
         }
     }
 
+    @objc private func openAccessibilitySettings() {
+        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+        NSWorkspace.shared.open(url)
+        Logger.info("Opened Accessibility settings from Settings window", category: .settings)
+    }
+
     @objc private func quitApp() {
+        Logger.info("Quit requested from Settings window", category: .general)
         NSApplication.shared.terminate(nil)
     }
 }
