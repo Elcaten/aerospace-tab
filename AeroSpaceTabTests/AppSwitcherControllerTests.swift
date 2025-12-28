@@ -115,8 +115,8 @@ final class AppSwitcherControllerTests: XCTestCase {
     @MainActor
     func test_activate_whenAlreadyActive_selectsNext() async {
         let mockClient = MockAeroSpaceClient()
-        let window1 = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
-        let window2 = WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil)
+        let window1 = WindowInfo(windowId: 1, appName: "Safari", windowTitle: "Tab 1")
+        let window2 = WindowInfo(windowId: 2, appName: "Safari", windowTitle: "Tab 2")
         mockClient.listWindowsInWorkspaceResult = .success([window1, window2])
         let (sut, _) = makeSUT(client: mockClient)
 
@@ -295,13 +295,47 @@ final class AppSwitcherControllerTests: XCTestCase {
         XCTAssertNotEqual(AppSwitcherController.State.idle, AppSwitcherController.State.active)
     }
 
+    // MARK: - Window-based Switching Tests
+
+    @MainActor
+    func test_activate_withMultipleWindowsFromSameApp_showsAllWindows() async {
+        let mockClient = MockAeroSpaceClient()
+        let chromeWindow1 = WindowInfo(windowId: 1, appName: "Google Chrome", windowTitle: "Tab 1")
+        let chromeWindow2 = WindowInfo(windowId: 2, appName: "Google Chrome", windowTitle: "Tab 2")
+        let chromeWindow3 = WindowInfo(windowId: 3, appName: "Google Chrome", windowTitle: "Tab 3")
+        mockClient.listWindowsInWorkspaceResult = .success([chromeWindow1, chromeWindow2, chromeWindow3])
+        let (sut, _) = makeSUT(client: mockClient)
+
+        await sut.activate()
+
+        // Should be active with all 3 windows available for switching
+        XCTAssertEqual(sut.currentState, .active)
+        sut.cancel()
+    }
+
+    @MainActor
+    func test_commit_focusesSpecificWindow_notJustApp() async {
+        let mockClient = MockAeroSpaceClient()
+        let window1 = WindowInfo(windowId: 100, appName: "Safari", windowTitle: "Window 1")
+        let window2 = WindowInfo(windowId: 200, appName: "Safari", windowTitle: "Window 2")
+        mockClient.listWindowsInWorkspaceResult = .success([window1, window2])
+        let (sut, _) = makeSUT(client: mockClient)
+
+        await sut.activate()
+        // After activate with 2 windows, selection moves to second window
+        await sut.commit()
+
+        // Should focus the second window (id: 200), not just the app
+        XCTAssertEqual(mockClient.lastFocusedWindowId, 200)
+    }
+
     // MARK: - Full Workflow Tests
 
     @MainActor
     func test_fullWorkflow_activateSelectCommit() async {
         let mockClient = MockAeroSpaceClient()
-        let window1 = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
-        let window2 = WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil)
+        let window1 = WindowInfo(windowId: 1, appName: "Safari", windowTitle: "Tab 1")
+        let window2 = WindowInfo(windowId: 2, appName: "Terminal", windowTitle: "bash")
         mockClient.listWindowsInWorkspaceResult = .success([window1, window2])
         let (sut, _) = makeSUT(client: mockClient)
 
@@ -357,5 +391,29 @@ final class AppSwitcherControllerTests: XCTestCase {
 
         XCTAssertEqual(mockClient.getFocusedWorkspaceCallCount, 3)
         XCTAssertEqual(mockClient.focusWindowCallCount, 2) // Only commit calls focus
+    }
+
+    @MainActor
+    func test_cycleThroughMultipleWindowsOfSameApp() async {
+        let mockClient = MockAeroSpaceClient()
+        let window1 = WindowInfo(windowId: 10, appName: "Chrome", windowTitle: "Gmail")
+        let window2 = WindowInfo(windowId: 20, appName: "Chrome", windowTitle: "GitHub")
+        let window3 = WindowInfo(windowId: 30, appName: "Chrome", windowTitle: "Docs")
+        mockClient.listWindowsInWorkspaceResult = .success([window1, window2, window3])
+        let (sut, _) = makeSUT(client: mockClient)
+
+        await sut.activate()
+        // After activate, selection is on window2 (index 1)
+
+        sut.selectNext()
+        // Now on window3 (index 2)
+
+        sut.selectNext()
+        // Now wraps to window1 (index 0)
+
+        await sut.commit()
+
+        // Should have focused window1 (id: 10) after cycling through all
+        XCTAssertEqual(mockClient.lastFocusedWindowId, 10)
     }
 }

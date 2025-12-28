@@ -1,15 +1,15 @@
 import AppKit
 import AeroSpaceTabCore
 
-/// A borderless panel that displays the app switcher UI
+/// A borderless panel that displays the app switcher UI showing individual windows
 @MainActor
 public final class AppSwitcherPanel: NSPanel {
 
     private let contentBox: NSBox
-    private var appViews: [AppIconView] = []
+    private var windowViews: [WindowIconView] = []
     private var selectedIndex: Int = 0
 
-    public private(set) var apps: [AppGroup] = []
+    public private(set) var windows: [WindowInfo] = []
 
     public init() {
         contentBox = NSBox()
@@ -27,33 +27,33 @@ public final class AppSwitcherPanel: NSPanel {
 
     // MARK: - Public API
 
-    /// Updates the panel with new apps and resets selection to first item
-    public func setApps(_ apps: [AppGroup]) {
-        self.apps = apps
+    /// Updates the panel with new windows and resets selection to first item
+    public func setWindows(_ windows: [WindowInfo]) {
+        self.windows = windows
         self.selectedIndex = 0
-        rebuildAppViews()
+        rebuildWindowViews()
         updateSelection()
         centerOnScreen()
     }
 
-    /// Moves selection to the next app (wraps around)
+    /// Moves selection to the next window (wraps around)
     public func selectNext() {
-        guard !apps.isEmpty else { return }
-        selectedIndex = (selectedIndex + 1) % apps.count
+        guard !windows.isEmpty else { return }
+        selectedIndex = (selectedIndex + 1) % windows.count
         updateSelection()
     }
 
-    /// Moves selection to the previous app (wraps around)
+    /// Moves selection to the previous window (wraps around)
     public func selectPrevious() {
-        guard !apps.isEmpty else { return }
-        selectedIndex = (selectedIndex - 1 + apps.count) % apps.count
+        guard !windows.isEmpty else { return }
+        selectedIndex = (selectedIndex - 1 + windows.count) % windows.count
         updateSelection()
     }
 
-    /// Returns the currently selected app, if any
-    public var selectedApp: AppGroup? {
-        guard !apps.isEmpty, selectedIndex < apps.count else { return nil }
-        return apps[selectedIndex]
+    /// Returns the currently selected window, if any
+    public var selectedWindow: WindowInfo? {
+        guard !windows.isEmpty, selectedIndex < windows.count else { return nil }
+        return windows[selectedIndex]
     }
 
     /// Shows the panel
@@ -97,30 +97,30 @@ public final class AppSwitcherPanel: NSPanel {
         }
     }
 
-    private func rebuildAppViews() {
+    private func rebuildWindowViews() {
         // Remove existing views
-        appViews.forEach { $0.removeFromSuperview() }
-        appViews.removeAll()
+        windowViews.forEach { $0.removeFromSuperview() }
+        windowViews.removeAll()
 
-        guard !apps.isEmpty else {
+        guard !windows.isEmpty else {
             setContentSize(NSSize(width: 200, height: 80))
             return
         }
 
-        // Create new app icon views
+        // Create new window icon views
         let iconSize: CGFloat = 64
         let padding: CGFloat = 16
         let spacing: CGFloat = 12
 
-        for app in apps {
-            let iconView = AppIconView(app: app, size: iconSize)
-            appViews.append(iconView)
+        for window in windows {
+            let iconView = WindowIconView(windowInfo: window, size: iconSize)
+            windowViews.append(iconView)
             contentBox.contentView?.addSubview(iconView)
         }
 
         // Layout horizontally
         var xOffset = padding
-        for iconView in appViews {
+        for iconView in windowViews {
             iconView.frame = NSRect(
                 x: xOffset,
                 y: padding,
@@ -137,7 +137,7 @@ public final class AppSwitcherPanel: NSPanel {
     }
 
     private func updateSelection() {
-        for (index, iconView) in appViews.enumerated() {
+        for (index, iconView) in windowViews.enumerated() {
             iconView.isSelected = (index == selectedIndex)
         }
     }
@@ -154,16 +154,16 @@ public final class AppSwitcherPanel: NSPanel {
     }
 }
 
-// MARK: - AppIconView
+// MARK: - WindowIconView
 
-/// A view displaying a single app icon with label
+/// A view displaying a single window icon with label
 @MainActor
-private final class AppIconView: NSView {
+private final class WindowIconView: NSView {
 
     private let imageView: NSImageView
     private let label: NSTextField
     private let selectionBox: NSBox
-    private let app: AppGroup
+    private let windowInfo: WindowInfo
 
     var isSelected: Bool = false {
         didSet {
@@ -171,10 +171,10 @@ private final class AppIconView: NSView {
         }
     }
 
-    init(app: AppGroup, size: CGFloat) {
-        self.app = app
+    init(windowInfo: WindowInfo, size: CGFloat) {
+        self.windowInfo = windowInfo
         self.imageView = NSImageView()
-        self.label = NSTextField(labelWithString: app.appName)
+        self.label = NSTextField(labelWithString: "")
         self.selectionBox = NSBox()
 
         super.init(frame: .zero)
@@ -197,18 +197,28 @@ private final class AppIconView: NSView {
         selectionBox.isHidden = true
         addSubview(selectionBox)
 
-        // App icon
+        // App icon (from running application)
         imageView.imageScaling = .scaleProportionallyUpOrDown
-        imageView.image = app.icon ?? NSImage(systemSymbolName: "app.fill", accessibilityDescription: app.appName)
+        imageView.image = getAppIcon() ?? NSImage(systemSymbolName: "app.fill", accessibilityDescription: windowInfo.appName)
         addSubview(imageView)
 
-        // App name label
+        // Window title label (truncated)
+        let displayTitle = windowInfo.windowTitle ?? windowInfo.appName
+        label.stringValue = displayTitle
         label.alignment = .center
         label.font = NSFont.systemFont(ofSize: 10)
         label.textColor = .labelColor
         label.lineBreakMode = .byTruncatingTail
         label.maximumNumberOfLines = 1
         addSubview(label)
+    }
+
+    private func getAppIcon() -> NSImage? {
+        let runningApps = NSWorkspace.shared.runningApplications
+        if let app = runningApps.first(where: { $0.localizedName == windowInfo.appName }) {
+            return app.icon
+        }
+        return nil
     }
 
     override func layout() {

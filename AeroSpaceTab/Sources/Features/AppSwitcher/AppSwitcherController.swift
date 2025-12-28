@@ -30,22 +30,22 @@ public final class AppSwitcherController {
         state = .active
 
         do {
-            let apps = try await fetchCurrentWorkspaceApps()
+            let windows = try await fetchCurrentWorkspaceWindows()
 
-            guard !apps.isEmpty else {
+            guard !windows.isEmpty else {
                 state = .idle
                 return
             }
 
-            panel.setApps(apps)
+            panel.setWindows(windows)
             panel.showPanel()
 
-            // If there's more than one app, select the second one (next app)
-            if apps.count > 1 {
+            // If there's more than one window, select the second one (next window)
+            if windows.count > 1 {
                 panel.selectNext()
             }
         } catch {
-            print("Failed to fetch workspace apps: \(error)")
+            print("Failed to fetch workspace windows: \(error)")
             state = .idle
         }
     }
@@ -68,10 +68,9 @@ public final class AppSwitcherController {
 
         panel.hidePanel()
 
-        if let selectedApp = panel.selectedApp,
-           let window = selectedApp.primaryWindow {
+        if let selectedWindow = panel.selectedWindow {
             do {
-                try await aerospaceClient.focusWindow(windowId: window.windowId)
+                try await aerospaceClient.focusWindow(windowId: selectedWindow.windowId)
             } catch {
                 print("Failed to focus window: \(error)")
             }
@@ -94,9 +93,9 @@ public final class AppSwitcherController {
 
     // MARK: - Private
 
-    private func fetchCurrentWorkspaceApps() async throws -> [AppGroup] {
+    private func fetchCurrentWorkspaceWindows() async throws -> [WindowInfo] {
         let workspace = try await aerospaceClient.getFocusedWorkspace()
         let windows = try await aerospaceClient.listWindowsInWorkspace(workspace)
-        return groupWindowsByApp(windows)
+        return windows
     }
 }
