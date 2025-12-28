@@ -11,9 +11,7 @@ final class AeroSpaceClientTests: XCTestCase {
         {
             "window-id": 123,
             "app-name": "Safari",
-            "app-bundle-id": "com.apple.Safari",
-            "window-title": "Apple",
-            "workspace": "1"
+            "window-title": "Apple"
         }
         """
         let data = json.data(using: .utf8)!
@@ -24,20 +22,16 @@ final class AeroSpaceClientTests: XCTestCase {
         // Then
         XCTAssertEqual(window.windowId, 123)
         XCTAssertEqual(window.appName, "Safari")
-        XCTAssertEqual(window.appBundleId, "com.apple.Safari")
         XCTAssertEqual(window.windowTitle, "Apple")
-        XCTAssertEqual(window.workspace, "1")
     }
 
-    func test_windowInfo_decodesWithNullOptionals() throws {
+    func test_windowInfo_decodesWithNullTitle() throws {
         // Given
         let json = """
         {
             "window-id": 456,
             "app-name": "Unknown App",
-            "app-bundle-id": null,
-            "window-title": null,
-            "workspace": "2"
+            "window-title": null
         }
         """
         let data = json.data(using: .utf8)!
@@ -48,9 +42,36 @@ final class AeroSpaceClientTests: XCTestCase {
         // Then
         XCTAssertEqual(window.windowId, 456)
         XCTAssertEqual(window.appName, "Unknown App")
-        XCTAssertNil(window.appBundleId)
         XCTAssertNil(window.windowTitle)
-        XCTAssertEqual(window.workspace, "2")
+    }
+
+    func test_windowInfo_decodesArrayFromJSON() throws {
+        // Given - actual AeroSpace output format
+        let json = """
+        [
+          {
+            "app-name" : "Zed",
+            "window-id" : 957,
+            "window-title" : "aerospace-tab"
+          },
+          {
+            "app-name" : "iTerm2",
+            "window-id" : 238,
+            "window-title" : "-zsh"
+          }
+        ]
+        """
+        let data = json.data(using: .utf8)!
+
+        // When
+        let windows = try JSONDecoder().decode([WindowInfo].self, from: data)
+
+        // Then
+        XCTAssertEqual(windows.count, 2)
+        XCTAssertEqual(windows[0].appName, "Zed")
+        XCTAssertEqual(windows[0].windowId, 957)
+        XCTAssertEqual(windows[1].appName, "iTerm2")
+        XCTAssertEqual(windows[1].windowId, 238)
     }
 
     func test_windowInfo_id_returnsWindowId() {
@@ -58,9 +79,7 @@ final class AeroSpaceClientTests: XCTestCase {
         let window = WindowInfo(
             windowId: 789,
             appName: "Test",
-            appBundleId: nil,
-            windowTitle: nil,
-            workspace: "1"
+            windowTitle: nil
         )
 
         // Then
@@ -72,23 +91,17 @@ final class AeroSpaceClientTests: XCTestCase {
         let window1 = WindowInfo(
             windowId: 100,
             appName: "App",
-            appBundleId: "com.test.app",
-            windowTitle: "Title",
-            workspace: "1"
+            windowTitle: "Title"
         )
         let window2 = WindowInfo(
             windowId: 100,
             appName: "App",
-            appBundleId: "com.test.app",
-            windowTitle: "Title",
-            workspace: "1"
+            windowTitle: "Title"
         )
         let window3 = WindowInfo(
             windowId: 200,
             appName: "App",
-            appBundleId: "com.test.app",
-            windowTitle: "Title",
-            workspace: "1"
+            windowTitle: "Title"
         )
 
         // Then
@@ -98,49 +111,27 @@ final class AeroSpaceClientTests: XCTestCase {
 
     // MARK: - AppGroup Tests
 
-    func test_appGroup_id_returnsBundleIdWhenPresent() {
+    func test_appGroup_id_returnsAppName() {
         // Given
         let window = WindowInfo(
             windowId: 1,
             appName: "Safari",
-            appBundleId: "com.apple.Safari",
-            windowTitle: nil,
-            workspace: "1"
+            windowTitle: nil
         )
         let group = AppGroup(
             appName: "Safari",
-            bundleId: "com.apple.Safari",
             windows: [window]
         )
 
         // Then
-        XCTAssertEqual(group.id, "com.apple.Safari")
-    }
-
-    func test_appGroup_id_returnsAppNameWhenNoBundleId() {
-        // Given
-        let window = WindowInfo(
-            windowId: 1,
-            appName: "Unknown App",
-            appBundleId: nil,
-            windowTitle: nil,
-            workspace: "1"
-        )
-        let group = AppGroup(
-            appName: "Unknown App",
-            bundleId: nil,
-            windows: [window]
-        )
-
-        // Then
-        XCTAssertEqual(group.id, "Unknown App")
+        XCTAssertEqual(group.id, "Safari")
     }
 
     func test_appGroup_primaryWindow_returnsFirstWindow() {
         // Given
-        let window1 = WindowInfo(windowId: 1, appName: "App", appBundleId: nil, windowTitle: "First", workspace: "1")
-        let window2 = WindowInfo(windowId: 2, appName: "App", appBundleId: nil, windowTitle: "Second", workspace: "1")
-        let group = AppGroup(appName: "App", bundleId: nil, windows: [window1, window2])
+        let window1 = WindowInfo(windowId: 1, appName: "App", windowTitle: "First")
+        let window2 = WindowInfo(windowId: 2, appName: "App", windowTitle: "Second")
+        let group = AppGroup(appName: "App", windows: [window1, window2])
 
         // Then
         XCTAssertEqual(group.primaryWindow?.windowId, 1)
@@ -148,7 +139,7 @@ final class AeroSpaceClientTests: XCTestCase {
 
     func test_appGroup_primaryWindow_returnsNilWhenEmpty() {
         // Given
-        let group = AppGroup(appName: "App", bundleId: nil, windows: [])
+        let group = AppGroup(appName: "App", windows: [])
 
         // Then
         XCTAssertNil(group.primaryWindow)
@@ -156,10 +147,10 @@ final class AeroSpaceClientTests: XCTestCase {
 
     func test_appGroup_isEquatable() {
         // Given
-        let window = WindowInfo(windowId: 1, appName: "App", appBundleId: "com.test", windowTitle: nil, workspace: "1")
-        let group1 = AppGroup(appName: "App", bundleId: "com.test", windows: [window])
-        let group2 = AppGroup(appName: "App", bundleId: "com.test", windows: [window])
-        let group3 = AppGroup(appName: "Other", bundleId: "com.other", windows: [])
+        let window = WindowInfo(windowId: 1, appName: "App", windowTitle: nil)
+        let group1 = AppGroup(appName: "App", windows: [window])
+        let group2 = AppGroup(appName: "App", windows: [window])
+        let group3 = AppGroup(appName: "Other", windows: [])
 
         // Then
         XCTAssertEqual(group1, group2)
@@ -168,11 +159,11 @@ final class AeroSpaceClientTests: XCTestCase {
 
     // MARK: - groupWindowsByApp Tests
 
-    func test_groupWindowsByApp_groupsWindowsByBundleId() {
+    func test_groupWindowsByApp_groupsWindowsByAppName() {
         // Given
-        let safariWindow1 = WindowInfo(windowId: 1, appName: "Safari", appBundleId: "com.apple.Safari", windowTitle: "Tab 1", workspace: "1")
-        let safariWindow2 = WindowInfo(windowId: 2, appName: "Safari", appBundleId: "com.apple.Safari", windowTitle: "Tab 2", workspace: "1")
-        let terminalWindow = WindowInfo(windowId: 3, appName: "Terminal", appBundleId: "com.apple.Terminal", windowTitle: "bash", workspace: "1")
+        let safariWindow1 = WindowInfo(windowId: 1, appName: "Safari", windowTitle: "Tab 1")
+        let safariWindow2 = WindowInfo(windowId: 2, appName: "Safari", windowTitle: "Tab 2")
+        let terminalWindow = WindowInfo(windowId: 3, appName: "Terminal", windowTitle: "bash")
 
         // When
         let groups = groupWindowsByApp([safariWindow1, safariWindow2, terminalWindow])
@@ -180,26 +171,13 @@ final class AeroSpaceClientTests: XCTestCase {
         // Then
         XCTAssertEqual(groups.count, 2)
 
-        let safariGroup = groups.first { $0.bundleId == "com.apple.Safari" }
+        let safariGroup = groups.first { $0.appName == "Safari" }
         XCTAssertNotNil(safariGroup)
         XCTAssertEqual(safariGroup?.windows.count, 2)
 
-        let terminalGroup = groups.first { $0.bundleId == "com.apple.Terminal" }
+        let terminalGroup = groups.first { $0.appName == "Terminal" }
         XCTAssertNotNil(terminalGroup)
         XCTAssertEqual(terminalGroup?.windows.count, 1)
-    }
-
-    func test_groupWindowsByApp_groupsByAppNameWhenNoBundleId() {
-        // Given
-        let window1 = WindowInfo(windowId: 1, appName: "Custom App", appBundleId: nil, windowTitle: "Window 1", workspace: "1")
-        let window2 = WindowInfo(windowId: 2, appName: "Custom App", appBundleId: nil, windowTitle: "Window 2", workspace: "1")
-
-        // When
-        let groups = groupWindowsByApp([window1, window2])
-
-        // Then
-        XCTAssertEqual(groups.count, 1)
-        XCTAssertEqual(groups.first?.windows.count, 2)
     }
 
     func test_groupWindowsByApp_returnsEmptyArrayForEmptyInput() {
@@ -212,9 +190,9 @@ final class AeroSpaceClientTests: XCTestCase {
 
     func test_groupWindowsByApp_sortsByAppName() {
         // Given
-        let zedWindow = WindowInfo(windowId: 1, appName: "Zed", appBundleId: "dev.zed.Zed", windowTitle: nil, workspace: "1")
-        let alfredWindow = WindowInfo(windowId: 2, appName: "Alfred", appBundleId: "com.alfredapp.Alfred", windowTitle: nil, workspace: "1")
-        let mailWindow = WindowInfo(windowId: 3, appName: "Mail", appBundleId: "com.apple.Mail", windowTitle: nil, workspace: "1")
+        let zedWindow = WindowInfo(windowId: 1, appName: "Zed", windowTitle: nil)
+        let alfredWindow = WindowInfo(windowId: 2, appName: "Alfred", windowTitle: nil)
+        let mailWindow = WindowInfo(windowId: 3, appName: "Mail", windowTitle: nil)
 
         // When
         let groups = groupWindowsByApp([zedWindow, alfredWindow, mailWindow])

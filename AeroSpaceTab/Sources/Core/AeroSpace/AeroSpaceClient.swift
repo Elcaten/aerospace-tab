@@ -105,16 +105,10 @@ public func groupWindowsByApp(_ windows: [WindowInfo]) -> [AppGroup] {
     var groups: [String: [WindowInfo]] = [:]
 
     for window in windows {
-        let key = window.appBundleId ?? window.appName
-        groups[key, default: []].append(window)
+        groups[window.appName, default: []].append(window)
     }
 
-    return groups.map { key, windows in
-        let first = windows[0]
-        return AppGroup(
-            appName: first.appName,
-            bundleId: first.appBundleId,
-            windows: windows
-        )
+    return groups.map { appName, windows in
+        AppGroup(appName: appName, windows: windows)
     }.sorted { $0.appName.localizedCaseInsensitiveCompare($1.appName) == .orderedAscending }
 }

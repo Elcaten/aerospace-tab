@@ -63,7 +63,7 @@ final class AppSwitcherControllerTests: XCTestCase {
     @MainActor
     func test_activate_queriesFocusedWorkspace() async {
         let mockClient = MockAeroSpaceClient()
-        let window = WindowInfo(windowId: 1, appName: "Safari", appBundleId: "com.apple.Safari", windowTitle: nil, workspace: "1")
+        let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
         let (sut, _) = makeSUT(client: mockClient)
 
@@ -77,7 +77,7 @@ final class AppSwitcherControllerTests: XCTestCase {
     func test_activate_queriesWindowsInFocusedWorkspace() async {
         let mockClient = MockAeroSpaceClient()
         mockClient.getFocusedWorkspaceResult = .success("3")
-        let window = WindowInfo(windowId: 1, appName: "Safari", appBundleId: "com.apple.Safari", windowTitle: nil, workspace: "3")
+        let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
         let (sut, _) = makeSUT(client: mockClient)
 
@@ -91,7 +91,7 @@ final class AppSwitcherControllerTests: XCTestCase {
     @MainActor
     func test_activate_changesStateToActive() async {
         let mockClient = MockAeroSpaceClient()
-        let window = WindowInfo(windowId: 1, appName: "Safari", appBundleId: "com.apple.Safari", windowTitle: nil, workspace: "1")
+        let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
         let (sut, _) = makeSUT(client: mockClient)
 
@@ -115,8 +115,8 @@ final class AppSwitcherControllerTests: XCTestCase {
     @MainActor
     func test_activate_whenAlreadyActive_selectsNext() async {
         let mockClient = MockAeroSpaceClient()
-        let window1 = WindowInfo(windowId: 1, appName: "Safari", appBundleId: "com.apple.Safari", windowTitle: nil, workspace: "1")
-        let window2 = WindowInfo(windowId: 2, appName: "Terminal", appBundleId: "com.apple.Terminal", windowTitle: nil, workspace: "1")
+        let window1 = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
+        let window2 = WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window1, window2])
         let (sut, _) = makeSUT(client: mockClient)
 
@@ -158,7 +158,7 @@ final class AppSwitcherControllerTests: XCTestCase {
     @MainActor
     func test_selectNext_whenActive_doesNotChangeState() async {
         let mockClient = MockAeroSpaceClient()
-        let window = WindowInfo(windowId: 1, appName: "Safari", appBundleId: "com.apple.Safari", windowTitle: nil, workspace: "1")
+        let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
         let (sut, _) = makeSUT(client: mockClient)
         await sut.activate()
@@ -183,7 +183,7 @@ final class AppSwitcherControllerTests: XCTestCase {
     @MainActor
     func test_selectPrevious_whenActive_doesNotChangeState() async {
         let mockClient = MockAeroSpaceClient()
-        let window = WindowInfo(windowId: 1, appName: "Safari", appBundleId: "com.apple.Safari", windowTitle: nil, workspace: "1")
+        let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
         let (sut, _) = makeSUT(client: mockClient)
         await sut.activate()
@@ -210,7 +210,7 @@ final class AppSwitcherControllerTests: XCTestCase {
     @MainActor
     func test_commit_whenActive_focusesSelectedWindow() async {
         let mockClient = MockAeroSpaceClient()
-        let window = WindowInfo(windowId: 42, appName: "Safari", appBundleId: "com.apple.Safari", windowTitle: nil, workspace: "1")
+        let window = WindowInfo(windowId: 42, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
         let (sut, _) = makeSUT(client: mockClient)
         await sut.activate()
@@ -224,7 +224,7 @@ final class AppSwitcherControllerTests: XCTestCase {
     @MainActor
     func test_commit_changesStateToIdle() async {
         let mockClient = MockAeroSpaceClient()
-        let window = WindowInfo(windowId: 1, appName: "Safari", appBundleId: "com.apple.Safari", windowTitle: nil, workspace: "1")
+        let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
         let (sut, _) = makeSUT(client: mockClient)
         await sut.activate()
@@ -238,7 +238,7 @@ final class AppSwitcherControllerTests: XCTestCase {
     @MainActor
     func test_commit_withFocusError_stillChangesStateToIdle() async {
         let mockClient = MockAeroSpaceClient()
-        let window = WindowInfo(windowId: 1, appName: "Safari", appBundleId: "com.apple.Safari", windowTitle: nil, workspace: "1")
+        let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
         mockClient.focusWindowResult = .failure(AeroSpaceClientError.commandFailed("focus failed"))
         let (sut, _) = makeSUT(client: mockClient)
@@ -263,7 +263,7 @@ final class AppSwitcherControllerTests: XCTestCase {
     @MainActor
     func test_cancel_whenActive_changesStateToIdle() async {
         let mockClient = MockAeroSpaceClient()
-        let window = WindowInfo(windowId: 1, appName: "Safari", appBundleId: "com.apple.Safari", windowTitle: nil, workspace: "1")
+        let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
         let (sut, _) = makeSUT(client: mockClient)
         await sut.activate()
@@ -277,7 +277,7 @@ final class AppSwitcherControllerTests: XCTestCase {
     @MainActor
     func test_cancel_doesNotFocusWindow() async {
         let mockClient = MockAeroSpaceClient()
-        let window = WindowInfo(windowId: 1, appName: "Safari", appBundleId: "com.apple.Safari", windowTitle: nil, workspace: "1")
+        let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
         let (sut, _) = makeSUT(client: mockClient)
         await sut.activate()
@@ -300,8 +300,8 @@ final class AppSwitcherControllerTests: XCTestCase {
     @MainActor
     func test_fullWorkflow_activateSelectCommit() async {
         let mockClient = MockAeroSpaceClient()
-        let window1 = WindowInfo(windowId: 1, appName: "Safari", appBundleId: "com.apple.Safari", windowTitle: nil, workspace: "1")
-        let window2 = WindowInfo(windowId: 2, appName: "Terminal", appBundleId: "com.apple.Terminal", windowTitle: nil, workspace: "1")
+        let window1 = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
+        let window2 = WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window1, window2])
         let (sut, _) = makeSUT(client: mockClient)
 
@@ -320,7 +320,7 @@ final class AppSwitcherControllerTests: XCTestCase {
     @MainActor
     func test_fullWorkflow_activateCancel() async {
         let mockClient = MockAeroSpaceClient()
-        let window = WindowInfo(windowId: 1, appName: "Safari", appBundleId: "com.apple.Safari", windowTitle: nil, workspace: "1")
+        let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
         let (sut, _) = makeSUT(client: mockClient)
 
@@ -336,7 +336,7 @@ final class AppSwitcherControllerTests: XCTestCase {
     @MainActor
     func test_multipleActivateCycles() async {
         let mockClient = MockAeroSpaceClient()
-        let window = WindowInfo(windowId: 1, appName: "Safari", appBundleId: "com.apple.Safari", windowTitle: nil, workspace: "1")
+        let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
         mockClient.listWindowsInWorkspaceResult = .success([window])
         let (sut, _) = makeSUT(client: mockClient)
 

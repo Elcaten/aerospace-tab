@@ -4,51 +4,44 @@ import AppKit
 public struct WindowInfo: Codable, Equatable, Identifiable, Sendable {
     public let windowId: Int
     public let appName: String
-    public let appBundleId: String?
     public let windowTitle: String?
-    public let workspace: String
 
     public var id: Int { windowId }
 
     enum CodingKeys: String, CodingKey {
         case windowId = "window-id"
         case appName = "app-name"
-        case appBundleId = "app-bundle-id"
         case windowTitle = "window-title"
-        case workspace
     }
 
     public init(
         windowId: Int,
         appName: String,
-        appBundleId: String?,
-        windowTitle: String?,
-        workspace: String
+        windowTitle: String?
     ) {
         self.windowId = windowId
         self.appName = appName
-        self.appBundleId = appBundleId
         self.windowTitle = windowTitle
-        self.workspace = workspace
     }
 }
 
 /// Represents an app with potentially multiple windows, grouped for the switcher UI
 public struct AppGroup: Equatable, Identifiable, Sendable {
     public let appName: String
-    public let bundleId: String?
     public let windows: [WindowInfo]
 
-    public var id: String { bundleId ?? appName }
+    public var id: String { appName }
 
-    /// Returns the app icon from the bundle
+    /// Returns the app icon by looking up the running application
     @MainActor
     public var icon: NSImage? {
-        guard let bundleId = bundleId,
-              let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) else {
-            return NSImage(systemSymbolName: "app.fill", accessibilityDescription: appName)
+        // Find running app by name to get its bundle ID and icon
+        let runningApps = NSWorkspace.shared.runningApplications
+        if let app = runningApps.first(where: { $0.localizedName == appName }) {
+            return app.icon
         }
-        return NSWorkspace.shared.icon(forFile: appURL.path)
+        // Fallback to generic app icon
+        return NSImage(systemSymbolName: "app.fill", accessibilityDescription: appName)
     }
 
     /// The primary window (first in list)
@@ -56,9 +49,8 @@ public struct AppGroup: Equatable, Identifiable, Sendable {
         windows.first
     }
 
-    public init(appName: String, bundleId: String?, windows: [WindowInfo]) {
+    public init(appName: String, windows: [WindowInfo]) {
         self.appName = appName
-        self.bundleId = bundleId
         self.windows = windows
     }
 }
