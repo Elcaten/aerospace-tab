@@ -37,7 +37,10 @@ public final class AppSwitcherController {
                 return
             }
 
-            panel.setWindows(windows)
+            // Get render style from settings
+            let renderStyle = Settings.shared.renderStyle
+
+            panel.setWindows(windows, renderStyle: renderStyle)
             panel.showPanel()
 
             // If there's more than one window, select the second one (next window)
