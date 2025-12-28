@@ -1,3 +1,6 @@
+# Quick Command to run w/ terminal output
+open --stdout $(tty) --stderr $(tty) AeroSpaceTab.app
+
 # AeroSpaceTab
 
 A macOS utility that intercepts Cmd+Tab to provide custom window switching functionality.

@@ -20,7 +20,7 @@ public final class SystemStatusBarProvider: StatusBarProviding {
     }
 }
 
-/// Manages the status bar (menu bar) icon and dropdown menu.
+/// Manages the status bar (menu bar) icon and settings window.
 @MainActor
 public final class StatusBarController {
 
@@ -28,8 +28,7 @@ public final class StatusBarController {
 
     private let statusBarProvider: StatusBarProviding
     private var statusItem: NSStatusItem?
-    private var menu: NSMenu?
-    private var enableMenuItem: NSMenuItem?
+    private var settingsWindowController: SettingsWindowController?
 
     private(set) public var isEnabled: Bool = false
     private var onEnableToggle: EnableToggleHandler?
@@ -38,20 +37,25 @@ public final class StatusBarController {
         self.statusBarProvider = statusBarProvider ?? SystemStatusBarProvider()
     }
 
-    /// Sets up the status bar item with menu.
+    /// Sets up the status bar item.
     /// - Parameter onEnableToggle: Closure called when enable state changes
     public func setup(onEnableToggle: @escaping EnableToggleHandler) {
         self.onEnableToggle = onEnableToggle
 
         createStatusItem()
-        createMenu()
+        createSettingsWindow()
+
+        // Load initial state from settings
+        isEnabled = Settings.shared.isEnabled
+        updateStatusItemAppearance()
     }
 
-    /// Updates the enabled state and refreshes the menu.
+    /// Updates the enabled state and refreshes the UI.
     /// - Parameter enabled: The new enabled state
     public func setEnabled(_ enabled: Bool) {
         isEnabled = enabled
-        updateMenuState()
+        Settings.shared.isEnabled = enabled
+        updateStatusItemAppearance()
     }
 
     /// Removes the status bar item.
@@ -60,8 +64,7 @@ public final class StatusBarController {
             statusBarProvider.removeStatusItem(statusItem)
         }
         statusItem = nil
-        menu = nil
-        enableMenuItem = nil
+        settingsWindowController = nil
     }
 
     // MARK: - Private
@@ -78,61 +81,32 @@ public final class StatusBarController {
                 // Fallback to text if SF Symbol not available
                 button.title = "⌨"
             }
-            button.toolTip = "AeroSpace Tab"
+            button.toolTip = "AeroSpace Tab - Click to open settings"
+            button.target = self
+            button.action = #selector(statusItemClicked)
         }
     }
 
-    private func createMenu() {
-        menu = NSMenu()
-
-        // Title/header item (disabled, just for display)
-        let titleItem = NSMenuItem(title: "AeroSpace Tab", action: nil, keyEquivalent: "")
-        titleItem.isEnabled = false
-        menu?.addItem(titleItem)
-
-        menu?.addItem(NSMenuItem.separator())
-
-        // Enable/Disable toggle
-        enableMenuItem = NSMenuItem(
-            title: "Enable",
-            action: #selector(toggleEnabled),
-            keyEquivalent: "e"
-        )
-        enableMenuItem?.target = self
-        enableMenuItem?.state = isEnabled ? .on : .off
-        menu?.addItem(enableMenuItem!)
-
-        menu?.addItem(NSMenuItem.separator())
-
-        // Quit option
-        let quitItem = NSMenuItem(
-            title: "Quit",
-            action: #selector(quitApp),
-            keyEquivalent: "q"
-        )
-        quitItem.target = self
-        menu?.addItem(quitItem)
-
-        statusItem?.menu = menu
+    private func createSettingsWindow() {
+        settingsWindowController = SettingsWindowController()
+        settingsWindowController?.setOnSettingsChanged { [weak self] settings in
+            guard let self = self else { return }
+            let newEnabled = settings.isEnabled
+            if self.isEnabled != newEnabled {
+                self.isEnabled = newEnabled
+                self.updateStatusItemAppearance()
+                self.onEnableToggle?(newEnabled)
+            }
+        }
     }
 
-    private func updateMenuState() {
-        enableMenuItem?.state = isEnabled ? .on : .off
-        enableMenuItem?.title = isEnabled ? "Enabled" : "Enable"
-
-        // Update icon appearance based on state
+    private func updateStatusItemAppearance() {
         if let button = statusItem?.button {
             button.appearsDisabled = !isEnabled
         }
     }
 
-    @objc private func toggleEnabled() {
-        isEnabled.toggle()
-        updateMenuState()
-        onEnableToggle?(isEnabled)
-    }
-
-    @objc private func quitApp() {
-        NSApplication.shared.terminate(nil)
+    @objc private func statusItemClicked() {
+        settingsWindowController?.showWindow()
     }
 }

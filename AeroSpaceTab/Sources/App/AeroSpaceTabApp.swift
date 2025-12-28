@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupStatusBar()
         setupAppSwitcher()
+        restoreEnabledState()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -37,6 +38,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupAppSwitcher() {
         appSwitcherController = AppSwitcherController()
+    }
+
+    /// Restores the enabled state from persisted settings
+    private func restoreEnabledState() {
+        if Settings.shared.isEnabled {
+            startInterceptor()
+        }
     }
 
     private func handleEnableToggle(_ enabled: Bool) {
