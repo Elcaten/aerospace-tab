@@ -14,23 +14,48 @@ struct AeroSpaceTabApp {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hotkeyInterceptor: HotkeyInterceptor?
+    private var statusBarController: StatusBarController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        setupHotkeyInterceptor()
+        setupStatusBar()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         hotkeyInterceptor?.stop()
+        statusBarController?.teardown()
     }
 
-    private func setupHotkeyInterceptor() {
-        hotkeyInterceptor = HotkeyInterceptor()
+    private func setupStatusBar() {
+        statusBarController = StatusBarController()
+        statusBarController?.setup { [weak self] enabled in
+            self?.handleEnableToggle(enabled)
+        }
+    }
+
+    private func handleEnableToggle(_ enabled: Bool) {
+        if enabled {
+            startInterceptor()
+        } else {
+            stopInterceptor()
+        }
+    }
+
+    private func startInterceptor() {
+        if hotkeyInterceptor == nil {
+            hotkeyInterceptor = HotkeyInterceptor()
+        }
 
         do {
             try hotkeyInterceptor?.start()
+            statusBarController?.setEnabled(true)
         } catch {
             print("Failed to start hotkey interceptor: \(error)")
-            NSApplication.shared.terminate(nil)
+            statusBarController?.setEnabled(false)
         }
+    }
+
+    private func stopInterceptor() {
+        hotkeyInterceptor?.stop()
+        statusBarController?.setEnabled(false)
     }
 }
