@@ -16,7 +16,7 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "AeroSpaceTab",
-            dependencies: ["AeroSpaceTabCore"],
+            dependencies: ["AeroSpaceTabCore", "AeroSpaceTabFeatures"],
             path: "AeroSpaceTab/Sources/App"
         ),
         .target(
@@ -24,9 +24,14 @@ let package = Package(
             dependencies: [],
             path: "AeroSpaceTab/Sources/Core"
         ),
+        .target(
+            name: "AeroSpaceTabFeatures",
+            dependencies: ["AeroSpaceTabCore"],
+            path: "AeroSpaceTab/Sources/Features"
+        ),
         .testTarget(
             name: "AeroSpaceTabTests",
-            dependencies: ["AeroSpaceTabCore"],
+            dependencies: ["AeroSpaceTabCore", "AeroSpaceTabFeatures"],
             path: "AeroSpaceTabTests"
         )
     ]

@@ -126,7 +126,7 @@ final class HotkeyInterceptorTests: XCTestCase {
     func test_start_withHandler_storesHandler() {
         // Given
         var handlerCalled = false
-        let handler: () -> Void = { handlerCalled = true }
+        let handler: (HotkeyEvent) -> Void = { _ in handlerCalled = true }
 
         // When
         do {
@@ -140,5 +140,29 @@ final class HotkeyInterceptorTests: XCTestCase {
         // We can't easily verify the handler is stored without triggering it,
         // but we verify no crash occurs
         XCTAssertFalse(handlerCalled) // Handler shouldn't be called just by starting
+    }
+
+    // MARK: - HotkeyEvent Tests
+
+    func test_hotkeyEvent_tabPressed_isEquatable() {
+        XCTAssertEqual(HotkeyEvent.tabPressed, HotkeyEvent.tabPressed)
+    }
+
+    func test_hotkeyEvent_shiftTabPressed_isEquatable() {
+        XCTAssertEqual(HotkeyEvent.shiftTabPressed, HotkeyEvent.shiftTabPressed)
+    }
+
+    func test_hotkeyEvent_commandReleased_isEquatable() {
+        XCTAssertEqual(HotkeyEvent.commandReleased, HotkeyEvent.commandReleased)
+    }
+
+    func test_hotkeyEvent_escapePressed_isEquatable() {
+        XCTAssertEqual(HotkeyEvent.escapePressed, HotkeyEvent.escapePressed)
+    }
+
+    func test_hotkeyEvent_differentEvents_areNotEqual() {
+        XCTAssertNotEqual(HotkeyEvent.tabPressed, HotkeyEvent.shiftTabPressed)
+        XCTAssertNotEqual(HotkeyEvent.tabPressed, HotkeyEvent.commandReleased)
+        XCTAssertNotEqual(HotkeyEvent.tabPressed, HotkeyEvent.escapePressed)
     }
 }

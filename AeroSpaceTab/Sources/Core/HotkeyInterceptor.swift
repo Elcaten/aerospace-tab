@@ -8,15 +8,24 @@ public enum HotkeyInterceptorError: Error, Equatable {
     case runLoopSourceCreationFailed
 }
 
+/// Events that can occur during app switching
+public enum HotkeyEvent: Equatable, Sendable {
+    case tabPressed          // Cmd+Tab pressed
+    case shiftTabPressed     // Cmd+Shift+Tab pressed
+    case commandReleased     // Cmd key released (commit selection)
+    case escapePressed       // Escape pressed (cancel)
+}
+
 /// Intercepts global hotkeys (Cmd+Tab) by installing a CGEvent tap.
 /// Requires Accessibility permissions to function.
 public final class HotkeyInterceptor {
 
-    public typealias HotkeyHandler = () -> Void
+    public typealias HotkeyHandler = (HotkeyEvent) -> Void
 
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var hotkeyHandler: HotkeyHandler?
+    private var isCommandHeld: Bool = false
 
     public init() {}
 
@@ -25,7 +34,7 @@ public final class HotkeyInterceptor {
     }
 
     /// Starts intercepting Cmd+Tab hotkey events.
-    /// - Parameter handler: Closure called when Cmd+Tab is pressed
+    /// - Parameter handler: Closure called with hotkey events
     /// - Throws: `HotkeyInterceptorError` if setup fails
     public func start(handler: HotkeyHandler? = nil) throws {
         self.hotkeyHandler = handler
@@ -50,6 +59,7 @@ public final class HotkeyInterceptor {
         }
 
         hotkeyHandler = nil
+        isCommandHeld = false
     }
 
     /// Checks if the app has accessibility permissions.
@@ -63,7 +73,10 @@ public final class HotkeyInterceptor {
     // MARK: - Private
 
     private func installEventTap() throws {
-        let eventMask: CGEventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
+        // Listen for key down, key up, and flags changed (modifier keys)
+        let eventMask: CGEventMask = (1 << CGEventType.keyDown.rawValue)
+            | (1 << CGEventType.keyUp.rawValue)
+            | (1 << CGEventType.flagsChanged.rawValue)
 
         // Store self in a pointer to pass to the callback
         let userInfo = Unmanaged.passUnretained(self).toOpaque()
@@ -108,23 +121,52 @@ public final class HotkeyInterceptor {
             return Unmanaged.passRetained(event)
         }
 
-        guard type == .keyDown else {
-            return Unmanaged.passRetained(event)
-        }
-
-        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
         let flags = event.flags
+        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
 
-        // Check for Cmd+Tab (keycode 48 is Tab)
-        if keyCode == kVK_Tab && flags.contains(.maskCommand) && !flags.contains(.maskShift) {
-            hotkeyHandler?()
-            // Return nil to consume the event (prevent default Cmd+Tab behavior)
-            return nil
+        // Handle flags changed (modifier key press/release)
+        if type == .flagsChanged {
+            return handleFlagsChanged(flags: flags, event: event)
         }
 
-        // Check for Cmd+Shift+Tab (reverse direction)
-        if keyCode == kVK_Tab && flags.contains(.maskCommand) && flags.contains(.maskShift) {
-            hotkeyHandler?()
+        // Handle key down
+        if type == .keyDown {
+            return handleKeyDown(keyCode: keyCode, flags: flags, event: event)
+        }
+
+        return Unmanaged.passRetained(event)
+    }
+
+    private func handleFlagsChanged(flags: CGEventFlags, event: CGEvent) -> Unmanaged<CGEvent>? {
+        let commandHeld = flags.contains(.maskCommand)
+
+        // Detect Cmd release while we were tracking a Cmd+Tab sequence
+        if isCommandHeld && !commandHeld {
+            isCommandHeld = false
+            hotkeyHandler?(.commandReleased)
+        }
+
+        return Unmanaged.passRetained(event)
+    }
+
+    private func handleKeyDown(keyCode: Int64, flags: CGEventFlags, event: CGEvent) -> Unmanaged<CGEvent>? {
+        // Check for Escape to cancel
+        if keyCode == kVK_Escape && isCommandHeld {
+            hotkeyHandler?(.escapePressed)
+            return nil // Consume the event
+        }
+
+        // Check for Cmd+Tab
+        if keyCode == kVK_Tab && flags.contains(.maskCommand) {
+            isCommandHeld = true
+
+            if flags.contains(.maskShift) {
+                hotkeyHandler?(.shiftTabPressed)
+            } else {
+                hotkeyHandler?(.tabPressed)
+            }
+
+            // Return nil to consume the event (prevent default Cmd+Tab behavior)
             return nil
         }
 

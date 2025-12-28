@@ -1,5 +1,6 @@
 import AppKit
 import AeroSpaceTabCore
+import AeroSpaceTabFeatures
 
 @main
 struct AeroSpaceTabApp {
@@ -15,9 +16,11 @@ struct AeroSpaceTabApp {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hotkeyInterceptor: HotkeyInterceptor?
     private var statusBarController: StatusBarController?
+    private var appSwitcherController: AppSwitcherController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupStatusBar()
+        setupAppSwitcher()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -30,6 +33,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusBarController?.setup { [weak self] enabled in
             self?.handleEnableToggle(enabled)
         }
+    }
+
+    private func setupAppSwitcher() {
+        appSwitcherController = AppSwitcherController()
     }
 
     private func handleEnableToggle(_ enabled: Bool) {
@@ -46,7 +53,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         do {
-            try hotkeyInterceptor?.start()
+            try hotkeyInterceptor?.start { [weak self] event in
+                self?.handleHotkeyEvent(event)
+            }
             statusBarController?.setEnabled(true)
         } catch {
             print("Failed to start hotkey interceptor: \(error)")
@@ -57,5 +66,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func stopInterceptor() {
         hotkeyInterceptor?.stop()
         statusBarController?.setEnabled(false)
+    }
+
+    private func handleHotkeyEvent(_ event: HotkeyEvent) {
+        guard let controller = appSwitcherController else { return }
+
+        Task { @MainActor in
+            switch event {
+            case .tabPressed:
+                await controller.activate()
+
+            case .shiftTabPressed:
+                if controller.currentState == .active {
+                    controller.selectPrevious()
+                } else {
+                    await controller.activate()
+                    controller.selectPrevious()
+                    controller.selectPrevious() // Go to last item
+                }
+
+            case .commandReleased:
+                await controller.commit()
+
+            case .escapePressed:
+                controller.cancel()
+            }
+        }
     }
 }
