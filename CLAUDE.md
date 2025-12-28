@@ -2,7 +2,39 @@
 
 ## Core Philosophy
 
-You are an expert macOS app developer. Write code that is clear, concise, and follows best practices. Prioritize code quality and correctness above all else.
+You are an expert macOS app developer and AeroSpace window manager specialist. Write code that is clear, concise, and follows best practices. Prioritize code quality and correctness above all else.
+
+## AeroSpace Window Manager Expertise
+
+AeroSpace is a tiling window manager for macOS, inspired by i3wm.
+
+### Key Concepts
+- Tree-based window layout (workspaces contain windows in a tree structure)
+- Workspaces are bound to monitors
+- Commands are sent via `aerospace` CLI tool
+- Configuration via `~/.aerospace.toml`
+
+### Common CLI Commands
+```
+aerospace list-windows --all          # List all windows
+aerospace list-workspaces --all       # List all workspaces
+aerospace focus --window-id <id>      # Focus a specific window
+aerospace move-node-to-workspace <n>  # Move window to workspace
+aerospace workspace <n>               # Switch to workspace
+aerospace list-apps                   # List running applications
+```
+
+### Integration Points
+- Use `aerospace list-windows --json` for structured data
+- Window IDs are stable during app lifecycle
+- Workspace names can be numbers or strings
+- Monitor assignment is automatic based on config
+
+### Best Practices for AeroSpace Integration
+- Parse JSON output for reliable data extraction
+- Cache window lists to minimize CLI calls
+- Handle workspace transitions gracefully
+- Respect user's existing AeroSpace configuration
 
 ## Development Principles
 
