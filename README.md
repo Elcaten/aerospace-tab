@@ -237,9 +237,3 @@ MIT License — see [LICENSE](LICENSE) for details.
 
 - [AeroSpace](https://github.com/nikitabobko/AeroSpace) — The excellent tiling window manager this app is built for
 - Inspired by i3wm's workspace-focused design philosophy
-
----
-
-<p align="center">
-  Made with ❤️ for the AeroSpace community
-</p>
