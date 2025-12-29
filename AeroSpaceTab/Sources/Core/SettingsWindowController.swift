@@ -17,12 +17,14 @@ public final class SettingsWindowController: NSWindowController {
     private let enabledSwitch = NSSwitch()
     private let renderStylePopup = NSPopUpButton()
     private let sortOrderPopup = NSPopUpButton()
+    private let workspaceScopePopup = NSPopUpButton()
+    private let hotkeyModifierPopup = NSPopUpButton()
 
     // MARK: - Constants
 
     private enum Layout {
         static let windowWidth: CGFloat = 360
-        static let windowHeight: CGFloat = 320
+        static let windowHeight: CGFloat = 420
         static let padding: CGFloat = 20
         static let rowSpacing: CGFloat = 16
         static let labelWidth: CGFloat = 130
@@ -166,6 +168,28 @@ public final class SettingsWindowController: NSWindowController {
         let sortRow = createRow(label: sortLabel, control: sortOrderPopup)
         section.addSubview(sortRow)
 
+        // Workspace Scope row
+        let scopeLabel = createLabel("Show Windows From:")
+        workspaceScopePopup.removeAllItems()
+        for scope in WorkspaceScope.allCases {
+            workspaceScopePopup.addItem(withTitle: scope.displayName)
+        }
+        workspaceScopePopup.target = self
+        workspaceScopePopup.action = #selector(workspaceScopeChanged)
+        let scopeRow = createRow(label: scopeLabel, control: workspaceScopePopup)
+        section.addSubview(scopeRow)
+
+        // Hotkey Modifier row
+        let hotkeyLabel = createLabel("Hotkey Modifier:")
+        hotkeyModifierPopup.removeAllItems()
+        for modifier in HotkeyModifier.allCases {
+            hotkeyModifierPopup.addItem(withTitle: modifier.displayName + "+Tab")
+        }
+        hotkeyModifierPopup.target = self
+        hotkeyModifierPopup.action = #selector(hotkeyModifierChanged)
+        let hotkeyRow = createRow(label: hotkeyLabel, control: hotkeyModifierPopup)
+        section.addSubview(hotkeyRow)
+
         // Layout
         NSLayoutConstraint.activate([
             titleLabel.topAnchor.constraint(equalTo: section.topAnchor),
@@ -186,7 +210,15 @@ public final class SettingsWindowController: NSWindowController {
             sortRow.topAnchor.constraint(equalTo: styleRow.bottomAnchor, constant: Layout.rowSpacing),
             sortRow.leadingAnchor.constraint(equalTo: section.leadingAnchor),
             sortRow.trailingAnchor.constraint(equalTo: section.trailingAnchor),
-            sortRow.bottomAnchor.constraint(equalTo: section.bottomAnchor)
+
+            scopeRow.topAnchor.constraint(equalTo: sortRow.bottomAnchor, constant: Layout.rowSpacing),
+            scopeRow.leadingAnchor.constraint(equalTo: section.leadingAnchor),
+            scopeRow.trailingAnchor.constraint(equalTo: section.trailingAnchor),
+
+            hotkeyRow.topAnchor.constraint(equalTo: scopeRow.bottomAnchor, constant: Layout.rowSpacing),
+            hotkeyRow.leadingAnchor.constraint(equalTo: section.leadingAnchor),
+            hotkeyRow.trailingAnchor.constraint(equalTo: section.trailingAnchor),
+            hotkeyRow.bottomAnchor.constraint(equalTo: section.bottomAnchor)
         ])
 
         return section
@@ -319,6 +351,14 @@ public final class SettingsWindowController: NSWindowController {
         if let index = SortOrder.allCases.firstIndex(of: settings.sortOrder) {
             sortOrderPopup.selectItem(at: index)
         }
+
+        if let index = WorkspaceScope.allCases.firstIndex(of: settings.workspaceScope) {
+            workspaceScopePopup.selectItem(at: index)
+        }
+
+        if let index = HotkeyModifier.allCases.firstIndex(of: settings.hotkeyModifier) {
+            hotkeyModifierPopup.selectItem(at: index)
+        }
     }
 
     // MARK: - Actions
@@ -347,6 +387,26 @@ public final class SettingsWindowController: NSWindowController {
             settings.sortOrder = newValue
             onSettingsChanged?(settings)
             Logger.info("Settings: sortOrder changed to \(newValue.displayName)", category: .settings)
+        }
+    }
+
+    @objc private func workspaceScopeChanged() {
+        let index = workspaceScopePopup.indexOfSelectedItem
+        if index >= 0 && index < WorkspaceScope.allCases.count {
+            let newValue = WorkspaceScope.allCases[index]
+            settings.workspaceScope = newValue
+            onSettingsChanged?(settings)
+            Logger.info("Settings: workspaceScope changed to \(newValue.displayName)", category: .settings)
+        }
+    }
+
+    @objc private func hotkeyModifierChanged() {
+        let index = hotkeyModifierPopup.indexOfSelectedItem
+        if index >= 0 && index < HotkeyModifier.allCases.count {
+            let newValue = HotkeyModifier.allCases[index]
+            settings.hotkeyModifier = newValue
+            onSettingsChanged?(settings)
+            Logger.info("Settings: hotkeyModifier changed to \(newValue.displayName)", category: .settings)
         }
     }
 

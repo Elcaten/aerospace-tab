@@ -6,22 +6,29 @@ public struct WindowInfo: Codable, Equatable, Identifiable, Sendable {
     public let appName: String
     public let windowTitle: String?
 
+    /// The workspace this window belongs to (for cross-workspace mode)
+    /// Not included in JSON decoding; set manually after fetching
+    public var workspace: String?
+
     public var id: Int { windowId }
 
     enum CodingKeys: String, CodingKey {
         case windowId = "window-id"
         case appName = "app-name"
         case windowTitle = "window-title"
+        // workspace is not decoded from JSON
     }
 
     public init(
         windowId: Int,
         appName: String,
-        windowTitle: String?
+        windowTitle: String?,
+        workspace: String? = nil
     ) {
         self.windowId = windowId
         self.appName = appName
         self.windowTitle = windowTitle
+        self.workspace = workspace
     }
 }
 

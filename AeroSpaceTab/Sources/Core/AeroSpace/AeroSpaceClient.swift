@@ -28,6 +28,8 @@ public protocol AeroSpaceClientProtocol: Sendable {
     func listWindowsInWorkspace(_ workspace: String) async throws -> [WindowInfo]
     func getFocusedWorkspace() async throws -> String
     func focusWindow(windowId: Int) async throws
+    func closeWindow(windowId: Int) async throws
+    func listAllWorkspaces() async throws -> [String]
 }
 
 // MARK: - Client Implementation
@@ -99,6 +101,24 @@ public final class AeroSpaceClient: AeroSpaceClientProtocol, Sendable {
         Logger.debug("Focusing window: \(windowId)", category: .aerospace)
         _ = try await runCommand(["focus", "--window-id", String(windowId)])
         Logger.info("Focused window \(windowId)", category: .aerospace)
+    }
+
+    /// Closes a specific window by its ID
+    public func closeWindow(windowId: Int) async throws {
+        Logger.debug("Closing window: \(windowId)", category: .aerospace)
+        _ = try await runCommand(["close", "--window-id", String(windowId)])
+        Logger.info("Closed window \(windowId)", category: .aerospace)
+    }
+
+    /// Lists all workspace names
+    public func listAllWorkspaces() async throws -> [String] {
+        Logger.debug("Listing all workspaces", category: .aerospace)
+        let output = try await runCommand(["list-workspaces", "--all"])
+        let workspaces = output.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        Logger.debug("Found \(workspaces.count) workspaces", category: .aerospace)
+        return workspaces
     }
 
     // MARK: - Private - Executable Discovery

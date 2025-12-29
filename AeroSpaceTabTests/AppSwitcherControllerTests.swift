@@ -17,12 +17,17 @@ final class MockAeroSpaceClient: AeroSpaceClientProtocol, @unchecked Sendable {
     var listWindowsInWorkspaceResult: Result<[WindowInfo], Error> = .success([])
     var getFocusedWorkspaceResult: Result<String, Error> = .success("1")
     var focusWindowResult: Result<Void, Error> = .success(())
+    var closeWindowResult: Result<Void, Error> = .success(())
+    var listAllWorkspacesResult: Result<[String], Error> = .success(["1", "2", "3"])
 
     var listWindowsCallCount = 0
     var listWindowsInWorkspaceCallCount = 0
     var getFocusedWorkspaceCallCount = 0
     var focusWindowCallCount = 0
+    var closeWindowCallCount = 0
+    var listAllWorkspacesCallCount = 0
     var lastFocusedWindowId: Int?
+    var lastClosedWindowId: Int?
     var lastRequestedWorkspace: String?
 
     func listWindows() async throws -> [WindowInfo] {
@@ -45,6 +50,17 @@ final class MockAeroSpaceClient: AeroSpaceClientProtocol, @unchecked Sendable {
         focusWindowCallCount += 1
         lastFocusedWindowId = windowId
         try focusWindowResult.get()
+    }
+
+    func closeWindow(windowId: Int) async throws {
+        closeWindowCallCount += 1
+        lastClosedWindowId = windowId
+        try closeWindowResult.get()
+    }
+
+    func listAllWorkspaces() async throws -> [String] {
+        listAllWorkspacesCallCount += 1
+        return try listAllWorkspacesResult.get()
     }
 }
 

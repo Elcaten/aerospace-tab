@@ -35,6 +35,14 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(sut.sortOrder, .lastUsed)
     }
 
+    func test_workspaceScope_defaultsToCurrentWorkspace() {
+        XCTAssertEqual(sut.workspaceScope, .currentWorkspace)
+    }
+
+    func test_hotkeyModifier_defaultsToCommand() {
+        XCTAssertEqual(sut.hotkeyModifier, .command)
+    }
+
     // MARK: - isEnabled Tests
 
     func test_isEnabled_setTrue_persistsValue() {
@@ -118,6 +126,57 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(sut.sortOrder, .lastUsed)
     }
 
+    // MARK: - workspaceScope Tests
+
+    func test_workspaceScope_setCurrentWorkspace_persistsValue() {
+        sut.workspaceScope = .currentWorkspace
+
+        XCTAssertEqual(sut.workspaceScope, .currentWorkspace)
+        XCTAssertEqual(testDefaults.string(forKey: "workspaceScope"), "currentWorkspace")
+    }
+
+    func test_workspaceScope_setAllWorkspaces_persistsValue() {
+        sut.workspaceScope = .allWorkspaces
+
+        XCTAssertEqual(sut.workspaceScope, .allWorkspaces)
+        XCTAssertEqual(testDefaults.string(forKey: "workspaceScope"), "allWorkspaces")
+    }
+
+    func test_workspaceScope_withInvalidStoredValue_returnsCurrentWorkspace() {
+        testDefaults.set("invalid_value", forKey: "workspaceScope")
+
+        XCTAssertEqual(sut.workspaceScope, .currentWorkspace)
+    }
+
+    // MARK: - hotkeyModifier Tests
+
+    func test_hotkeyModifier_setCommand_persistsValue() {
+        sut.hotkeyModifier = .command
+
+        XCTAssertEqual(sut.hotkeyModifier, .command)
+        XCTAssertEqual(testDefaults.string(forKey: "hotkeyModifier"), "command")
+    }
+
+    func test_hotkeyModifier_setOption_persistsValue() {
+        sut.hotkeyModifier = .option
+
+        XCTAssertEqual(sut.hotkeyModifier, .option)
+        XCTAssertEqual(testDefaults.string(forKey: "hotkeyModifier"), "option")
+    }
+
+    func test_hotkeyModifier_setControl_persistsValue() {
+        sut.hotkeyModifier = .control
+
+        XCTAssertEqual(sut.hotkeyModifier, .control)
+        XCTAssertEqual(testDefaults.string(forKey: "hotkeyModifier"), "control")
+    }
+
+    func test_hotkeyModifier_withInvalidStoredValue_returnsCommand() {
+        testDefaults.set("invalid_value", forKey: "hotkeyModifier")
+
+        XCTAssertEqual(sut.hotkeyModifier, .command)
+    }
+
     // MARK: - Notification Tests
 
     func test_isEnabled_change_postsNotification() {
@@ -140,6 +199,22 @@ final class SettingsTests: XCTestCase {
         let expectation = expectation(forNotification: Settings.didChangeNotification, object: sut)
 
         sut.sortOrder = .alphabetical
+
+        wait(for: [expectation], timeout: 1.0)
+    }
+
+    func test_workspaceScope_change_postsNotification() {
+        let expectation = expectation(forNotification: Settings.didChangeNotification, object: sut)
+
+        sut.workspaceScope = .allWorkspaces
+
+        wait(for: [expectation], timeout: 1.0)
+    }
+
+    func test_hotkeyModifier_change_postsNotification() {
+        let expectation = expectation(forNotification: Settings.didChangeNotification, object: sut)
+
+        sut.hotkeyModifier = .option
 
         wait(for: [expectation], timeout: 1.0)
     }
@@ -198,12 +273,75 @@ final class SettingsTests: XCTestCase {
         XCTAssertNil(SortOrder(rawValue: "invalid"))
     }
 
+    // MARK: - WorkspaceScope Tests
+
+    func test_workspaceScope_currentWorkspace_displayName() {
+        XCTAssertEqual(WorkspaceScope.currentWorkspace.displayName, "Current Workspace")
+    }
+
+    func test_workspaceScope_allWorkspaces_displayName() {
+        XCTAssertEqual(WorkspaceScope.allWorkspaces.displayName, "All Workspaces")
+    }
+
+    func test_workspaceScope_allCases_containsBothScopes() {
+        XCTAssertEqual(WorkspaceScope.allCases.count, 2)
+        XCTAssertTrue(WorkspaceScope.allCases.contains(.currentWorkspace))
+        XCTAssertTrue(WorkspaceScope.allCases.contains(.allWorkspaces))
+    }
+
+    func test_workspaceScope_rawValues() {
+        XCTAssertEqual(WorkspaceScope.currentWorkspace.rawValue, "currentWorkspace")
+        XCTAssertEqual(WorkspaceScope.allWorkspaces.rawValue, "allWorkspaces")
+    }
+
+    func test_workspaceScope_initFromRawValue() {
+        XCTAssertEqual(WorkspaceScope(rawValue: "currentWorkspace"), .currentWorkspace)
+        XCTAssertEqual(WorkspaceScope(rawValue: "allWorkspaces"), .allWorkspaces)
+        XCTAssertNil(WorkspaceScope(rawValue: "invalid"))
+    }
+
+    // MARK: - HotkeyModifier Tests
+
+    func test_hotkeyModifier_command_displayName() {
+        XCTAssertEqual(HotkeyModifier.command.displayName, "⌘ Command")
+    }
+
+    func test_hotkeyModifier_option_displayName() {
+        XCTAssertEqual(HotkeyModifier.option.displayName, "⌥ Option")
+    }
+
+    func test_hotkeyModifier_control_displayName() {
+        XCTAssertEqual(HotkeyModifier.control.displayName, "⌃ Control")
+    }
+
+    func test_hotkeyModifier_allCases_containsAllModifiers() {
+        XCTAssertEqual(HotkeyModifier.allCases.count, 3)
+        XCTAssertTrue(HotkeyModifier.allCases.contains(.command))
+        XCTAssertTrue(HotkeyModifier.allCases.contains(.option))
+        XCTAssertTrue(HotkeyModifier.allCases.contains(.control))
+    }
+
+    func test_hotkeyModifier_rawValues() {
+        XCTAssertEqual(HotkeyModifier.command.rawValue, "command")
+        XCTAssertEqual(HotkeyModifier.option.rawValue, "option")
+        XCTAssertEqual(HotkeyModifier.control.rawValue, "control")
+    }
+
+    func test_hotkeyModifier_initFromRawValue() {
+        XCTAssertEqual(HotkeyModifier(rawValue: "command"), .command)
+        XCTAssertEqual(HotkeyModifier(rawValue: "option"), .option)
+        XCTAssertEqual(HotkeyModifier(rawValue: "control"), .control)
+        XCTAssertNil(HotkeyModifier(rawValue: "invalid"))
+    }
+
     // MARK: - Persistence Across Instances Tests
 
     func test_settings_persistAcrossInstances() {
         sut.isEnabled = true
         sut.renderStyle = .list
         sut.sortOrder = .alphabetical
+        sut.workspaceScope = .allWorkspaces
+        sut.hotkeyModifier = .option
 
         // Create a new Settings instance with same defaults
         let newSettings = Settings(defaults: testDefaults)
@@ -211,6 +349,8 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(newSettings.isEnabled)
         XCTAssertEqual(newSettings.renderStyle, .list)
         XCTAssertEqual(newSettings.sortOrder, .alphabetical)
+        XCTAssertEqual(newSettings.workspaceScope, .allWorkspaces)
+        XCTAssertEqual(newSettings.hotkeyModifier, .option)
     }
 
     func test_settings_allPropertiesPersistIndependently() {

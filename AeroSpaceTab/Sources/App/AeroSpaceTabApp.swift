@@ -128,21 +128,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             switch event {
             case .tabPressed:
                 await controller.activate()
+                hotkeyInterceptor?.isSwitcherActive = true
 
             case .shiftTabPressed:
                 if controller.currentState == .active {
                     controller.selectPrevious()
                 } else {
                     await controller.activate()
+                    hotkeyInterceptor?.isSwitcherActive = true
                     controller.selectPrevious()
                     controller.selectPrevious() // Go to last item
                 }
 
             case .commandReleased:
                 await controller.commit()
+                hotkeyInterceptor?.isSwitcherActive = false
 
             case .escapePressed:
                 controller.cancel()
+                hotkeyInterceptor?.isSwitcherActive = false
+
+            // Type-to-search
+            case .characterTyped(let character):
+                controller.handleCharacterInput(character)
+
+            case .backspacePressed:
+                controller.handleBackspace()
+
+            // Number shortcuts (1-9)
+            case .numberPressed(let number):
+                await controller.selectAndCommit(index: number - 1)
+                hotkeyInterceptor?.isSwitcherActive = false
+
+            // Quick actions
+            case .closeWindow:
+                await controller.closeSelectedWindow()
+
+            case .hideWindow:
+                await controller.hideSelectedWindow()
+
+            case .quitApp:
+                await controller.quitSelectedApp()
             }
         }
     }

@@ -165,4 +165,90 @@ final class HotkeyInterceptorTests: XCTestCase {
         XCTAssertNotEqual(HotkeyEvent.tabPressed, HotkeyEvent.commandReleased)
         XCTAssertNotEqual(HotkeyEvent.tabPressed, HotkeyEvent.escapePressed)
     }
+
+    // MARK: - New HotkeyEvent Tests
+
+    func test_hotkeyEvent_characterTyped_isEquatable() {
+        XCTAssertEqual(HotkeyEvent.characterTyped("a"), HotkeyEvent.characterTyped("a"))
+        XCTAssertNotEqual(HotkeyEvent.characterTyped("a"), HotkeyEvent.characterTyped("b"))
+    }
+
+    func test_hotkeyEvent_backspacePressed_isEquatable() {
+        XCTAssertEqual(HotkeyEvent.backspacePressed, HotkeyEvent.backspacePressed)
+    }
+
+    func test_hotkeyEvent_numberPressed_isEquatable() {
+        XCTAssertEqual(HotkeyEvent.numberPressed(1), HotkeyEvent.numberPressed(1))
+        XCTAssertNotEqual(HotkeyEvent.numberPressed(1), HotkeyEvent.numberPressed(2))
+    }
+
+    func test_hotkeyEvent_closeWindow_isEquatable() {
+        XCTAssertEqual(HotkeyEvent.closeWindow, HotkeyEvent.closeWindow)
+    }
+
+    func test_hotkeyEvent_hideWindow_isEquatable() {
+        XCTAssertEqual(HotkeyEvent.hideWindow, HotkeyEvent.hideWindow)
+    }
+
+    func test_hotkeyEvent_quitApp_isEquatable() {
+        XCTAssertEqual(HotkeyEvent.quitApp, HotkeyEvent.quitApp)
+    }
+
+    // MARK: - HotkeyEvent Description Tests
+
+    func test_hotkeyEvent_tabPressed_description() {
+        XCTAssertEqual(HotkeyEvent.tabPressed.description, "Cmd+Tab")
+    }
+
+    func test_hotkeyEvent_shiftTabPressed_description() {
+        XCTAssertEqual(HotkeyEvent.shiftTabPressed.description, "Cmd+Shift+Tab")
+    }
+
+    func test_hotkeyEvent_commandReleased_description() {
+        XCTAssertEqual(HotkeyEvent.commandReleased.description, "Cmd Released")
+    }
+
+    func test_hotkeyEvent_escapePressed_description() {
+        XCTAssertEqual(HotkeyEvent.escapePressed.description, "Escape")
+    }
+
+    func test_hotkeyEvent_characterTyped_description() {
+        XCTAssertEqual(HotkeyEvent.characterTyped("x").description, "Character: x")
+    }
+
+    func test_hotkeyEvent_backspacePressed_description() {
+        XCTAssertEqual(HotkeyEvent.backspacePressed.description, "Backspace")
+    }
+
+    func test_hotkeyEvent_numberPressed_description() {
+        XCTAssertEqual(HotkeyEvent.numberPressed(5).description, "Number: 5")
+    }
+
+    func test_hotkeyEvent_closeWindow_description() {
+        XCTAssertEqual(HotkeyEvent.closeWindow.description, "Cmd+W (Close)")
+    }
+
+    func test_hotkeyEvent_hideWindow_description() {
+        XCTAssertEqual(HotkeyEvent.hideWindow.description, "Cmd+H (Hide)")
+    }
+
+    func test_hotkeyEvent_quitApp_description() {
+        XCTAssertEqual(HotkeyEvent.quitApp.description, "Q (Quit)")
+    }
+
+    // MARK: - isSwitcherActive Tests
+
+    func test_isSwitcherActive_defaultsToFalse() {
+        let interceptor = HotkeyInterceptor()
+        XCTAssertFalse(interceptor.isSwitcherActive)
+    }
+
+    func test_isSwitcherActive_canBeSet() {
+        let interceptor = HotkeyInterceptor()
+        interceptor.isSwitcherActive = true
+        XCTAssertTrue(interceptor.isSwitcherActive)
+
+        interceptor.isSwitcherActive = false
+        XCTAssertFalse(interceptor.isSwitcherActive)
+    }
 }

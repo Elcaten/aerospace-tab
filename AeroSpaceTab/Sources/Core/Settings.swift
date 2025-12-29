@@ -30,6 +30,39 @@ public enum SortOrder: String, CaseIterable, Sendable {
     }
 }
 
+/// Workspace scope for the app switcher
+public enum WorkspaceScope: String, CaseIterable, Sendable {
+    case currentWorkspace = "currentWorkspace"
+    case allWorkspaces = "allWorkspaces"
+
+    public var displayName: String {
+        switch self {
+        case .currentWorkspace:
+            return "Current Workspace"
+        case .allWorkspaces:
+            return "All Workspaces"
+        }
+    }
+}
+
+/// Hotkey modifier options
+public enum HotkeyModifier: String, CaseIterable, Sendable {
+    case command = "command"
+    case option = "option"
+    case control = "control"
+
+    public var displayName: String {
+        switch self {
+        case .command:
+            return "⌘ Command"
+        case .option:
+            return "⌥ Option"
+        case .control:
+            return "⌃ Control"
+        }
+    }
+}
+
 /// Manages app settings with UserDefaults persistence
 public final class Settings: @unchecked Sendable {
 
@@ -43,6 +76,8 @@ public final class Settings: @unchecked Sendable {
         static let isEnabled = "isEnabled"
         static let renderStyle = "renderStyle"
         static let sortOrder = "sortOrder"
+        static let workspaceScope = "workspaceScope"
+        static let hotkeyModifier = "hotkeyModifier"
     }
 
     // MARK: - Notifications
@@ -60,7 +95,9 @@ public final class Settings: @unchecked Sendable {
         defaults.register(defaults: [
             Keys.isEnabled: false,
             Keys.renderStyle: RenderStyle.horizontal.rawValue,
-            Keys.sortOrder: SortOrder.lastUsed.rawValue
+            Keys.sortOrder: SortOrder.lastUsed.rawValue,
+            Keys.workspaceScope: WorkspaceScope.currentWorkspace.rawValue,
+            Keys.hotkeyModifier: HotkeyModifier.command.rawValue
         ])
     }
 
@@ -92,6 +129,28 @@ public final class Settings: @unchecked Sendable {
         }
         set {
             defaults.set(newValue.rawValue, forKey: Keys.sortOrder)
+            notifyChange()
+        }
+    }
+
+    public var workspaceScope: WorkspaceScope {
+        get {
+            let rawValue = defaults.string(forKey: Keys.workspaceScope) ?? WorkspaceScope.currentWorkspace.rawValue
+            return WorkspaceScope(rawValue: rawValue) ?? .currentWorkspace
+        }
+        set {
+            defaults.set(newValue.rawValue, forKey: Keys.workspaceScope)
+            notifyChange()
+        }
+    }
+
+    public var hotkeyModifier: HotkeyModifier {
+        get {
+            let rawValue = defaults.string(forKey: Keys.hotkeyModifier) ?? HotkeyModifier.command.rawValue
+            return HotkeyModifier(rawValue: rawValue) ?? .command
+        }
+        set {
+            defaults.set(newValue.rawValue, forKey: Keys.hotkeyModifier)
             notifyChange()
         }
     }
