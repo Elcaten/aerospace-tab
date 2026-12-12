@@ -293,10 +293,11 @@ public final class AppSwitcherPanel: NSPanel {
         let screenFrame = screenVisibleFrame().map { visibleFrame in
             guard renderStyle == .horizontal else { return visibleFrame }
 
+            let screenMargin = HorizontalLayout.iconSize * 0.15
             // AppKit rounds panel widths up and frame origins down to whole points.
             var frame = visibleFrame
-            frame.origin.x = ceil(visibleFrame.minX)
-            frame.size.width = max(0, floor(visibleFrame.maxX) - frame.minX)
+            frame.origin.x = ceil(visibleFrame.minX + screenMargin)
+            frame.size.width = max(0, floor(visibleFrame.maxX - screenMargin) - frame.minX)
             return frame
         }
         rebuildWindowViews(availableWidth: screenFrame?.width)
@@ -480,13 +481,17 @@ public final class AppSwitcherPanel: NSPanel {
         }
 
         selectedTitleLabel.stringValue = selectedWindow.windowTitle ?? selectedWindow.appName
+        // Include the space AppKit needs to draw the text inside the field.
+        selectedTitleLabel.sizeToFit()
         let panelWidth = frame.width
         let margin = min(4, panelWidth / 4)
-        let titleWidth = min(selectedTitleLabel.intrinsicContentSize.width, panelWidth - margin * 2)
+        let titleWidth = min(selectedTitleLabel.frame.width, panelWidth - margin * 2)
         let centeredX = windowViews[selectedIndex].frame.midX - titleWidth / 2
         let x = max(margin, min(centeredX, panelWidth - margin - titleWidth))
+        let labelHeight = min(selectedTitleLabel.frame.height, HorizontalLayout.titleHeight)
+        let y = (HorizontalLayout.titleHeight - labelHeight) / 2
         selectedTitleLabel.frame = NSRect(
-            x: x, y: 0, width: titleWidth, height: HorizontalLayout.titleHeight)
+            x: x, y: y, width: titleWidth, height: labelHeight)
         selectedTitleLabel.isHidden = false
     }
 
@@ -546,7 +551,7 @@ private func makeSelectionBox(cornerRadius: CGFloat) -> NSBox {
     box.boxType = .custom
     box.fillColor = NSColor(name: nil) { appearance in
         let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        return NSColor.black.withAlphaComponent(isDark ? 0.65 : 0.15)
+        return NSColor.black.withAlphaComponent(isDark ? 0.55 : 0.15)
     }
     box.cornerRadius = cornerRadius
     box.borderWidth = 0
@@ -610,12 +615,12 @@ private final class BadgeView: NSView {
 
 // MARK: - HorizontalWindowView
 
-private enum HorizontalLayout {
-    static let iconSize: CGFloat = 64
+enum HorizontalLayout {
+    static let iconSize: CGFloat = 128
     static let sidePadding: CGFloat = (iconSize * 0.15).rounded()
     static let topPadding = iconSize * 0.25
-    static let titleHeight: CGFloat = 16
-    static let highlightPadding = (iconSize * 0.15).rounded()
+    static let titleHeight: CGFloat = topPadding
+    static let highlightPadding = (iconSize * 0.10).rounded()
     static let highlightSize = iconSize + highlightPadding * 2
     static let panelCornerRadius = iconSize * 0.3
     static let highlightCornerRadius = iconSize * 0.12

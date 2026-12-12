@@ -88,6 +88,16 @@ Before submitting code, verify:
 3. Run tests after every change
 4. If tests fail, fix immediately—don't proceed with broken tests
 
+### Relaunch AeroSpace Tab
+
+At the end of each task, rebuild and relaunch AeroSpace Tab. Run these commands from the repository root.
+
+```sh
+osascript -e 'if application id "com.aerospacelab.AeroSpaceTab" is running then quit application id "com.aerospacelab.AeroSpaceTab"' &&
+CODESIGN_IDENTITY=AEAD7D3CAA62FADE0CEAFA28B09140AD126E9577 ./scripts/build-app.sh &&
+open ./AeroSpaceTab.app
+```
+
 ## Debugging Approach
 
 - Reproduce the issue with a failing test first
