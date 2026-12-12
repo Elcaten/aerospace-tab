@@ -1,5 +1,5 @@
-import AppKit
 import AeroSpaceTabCore
+import AppKit
 
 // MARK: - Search Field Delegate Protocol
 
@@ -22,6 +22,8 @@ public final class AppSwitcherPanel: NSPanel {
     private let listContentMargins: NSSize
     private let searchField: NSTextField
     private let searchContainer: NSView
+    private let screenVisibleFrame: @MainActor () -> NSRect?
+    private let selectedTitleLabel = NSTextField(labelWithString: "")
     private var windowViews: [NSView] = []
     private var selectedIndex: Int = 0
     private var renderStyle: RenderStyle = .horizontal
@@ -42,7 +44,12 @@ public final class AppSwitcherPanel: NSPanel {
 
     // MARK: - Initialization
 
-    public init() {
+    public convenience init() {
+        self.init(screenVisibleFrame: { NSScreen.main?.visibleFrame })
+    }
+
+    init(screenVisibleFrame: @escaping @MainActor () -> NSRect?) {
+        self.screenVisibleFrame = screenVisibleFrame
         let box = NSBox()
         box.boxType = .custom
         box.borderWidth = 0
@@ -61,6 +68,7 @@ public final class AppSwitcherPanel: NSPanel {
         setupPanel()
         setupContentBox()
         setupSearchField()
+        setupSelectedTitleLabel()
     }
 
     // MARK: - Public API
@@ -70,14 +78,13 @@ public final class AppSwitcherPanel: NSPanel {
         self.allWindows = windows
         self.renderStyle = renderStyle
         contentBox.contentViewMargins = renderStyle == .horizontal ? .zero : listContentMargins
-        contentBox.cornerRadius = renderStyle == .horizontal ? HorizontalLayout.panelCornerRadius : 12
+        contentBox.cornerRadius =
+            renderStyle == .horizontal ? HorizontalLayout.panelCornerRadius : 12
         self.searchText = ""
         self.searchField.stringValue = ""
         self.windows = windows
         self.selectedIndex = 0
-        rebuildWindowViews()
-        updateSelection()
-        centerOnScreen()
+        refreshWindowViews()
     }
 
     /// Filters windows based on search text
@@ -95,7 +102,8 @@ public final class AppSwitcherPanel: NSPanel {
                 }
                 // Match against window title
                 if let title = window.windowTitle,
-                   title.lowercased().contains(lowercasedSearch) {
+                    title.lowercased().contains(lowercasedSearch)
+                {
                     return true
                 }
                 // Fuzzy match - check if all characters appear in order
@@ -103,18 +111,16 @@ public final class AppSwitcherPanel: NSPanel {
                     return true
                 }
                 if let title = window.windowTitle,
-                   fuzzyMatch(searchText: lowercasedSearch, in: title.lowercased()) {
+                    fuzzyMatch(searchText: lowercasedSearch, in: title.lowercased())
+                {
                     return true
                 }
                 return false
             }
         }
 
-        selectedIndex = windows.isEmpty ? 0 : 0
-        rebuildWindowViews()
-        updateSelection()
-        updateSearchFieldVisibility()
-        centerOnScreen()
+        selectedIndex = 0
+        refreshWindowViews()
     }
 
     /// Clears the search filter
@@ -123,10 +129,7 @@ public final class AppSwitcherPanel: NSPanel {
         searchField.stringValue = ""
         windows = allWindows
         selectedIndex = 0
-        rebuildWindowViews()
-        updateSelection()
-        updateSearchFieldVisibility()
-        centerOnScreen()
+        refreshWindowViews()
     }
 
     /// Handles a character typed by the user
@@ -216,7 +219,7 @@ public final class AppSwitcherPanel: NSPanel {
                 contentBox.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
                 contentBox.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
                 contentBox.topAnchor.constraint(equalTo: contentView.topAnchor),
-                contentBox.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
+                contentBox.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
             ])
         }
     }
@@ -227,13 +230,14 @@ public final class AppSwitcherPanel: NSPanel {
 
         // Search icon
         let searchIcon = NSImageView()
-        searchIcon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Search")
+        searchIcon.image = NSImage(
+            systemSymbolName: "magnifyingglass", accessibilityDescription: "Search")
         searchIcon.contentTintColor = .secondaryLabelColor
         searchIcon.translatesAutoresizingMaskIntoConstraints = false
         searchContainer.addSubview(searchIcon)
 
         // Search field styling
-        searchField.isEditable = false // We handle input manually
+        searchField.isEditable = false  // We handle input manually
         searchField.isSelectable = false
         searchField.isBordered = false
         searchField.backgroundColor = .clear
@@ -253,12 +257,18 @@ public final class AppSwitcherPanel: NSPanel {
 
             searchField.leadingAnchor.constraint(equalTo: searchIcon.trailingAnchor, constant: 6),
             searchField.trailingAnchor.constraint(equalTo: searchContainer.trailingAnchor),
-            searchField.centerYAnchor.constraint(equalTo: searchContainer.centerYAnchor)
+            searchField.centerYAnchor.constraint(equalTo: searchContainer.centerYAnchor),
         ])
     }
 
-    private func updateSearchFieldVisibility() {
-        searchContainer.isHidden = searchText.isEmpty
+    private func setupSelectedTitleLabel() {
+        selectedTitleLabel.alignment = .center
+        selectedTitleLabel.font = .systemFont(ofSize: 10)
+        selectedTitleLabel.textColor = .labelColor
+        selectedTitleLabel.lineBreakMode = .byTruncatingTail
+        selectedTitleLabel.maximumNumberOfLines = 1
+        selectedTitleLabel.isHidden = true
+        contentBox.contentView?.addSubview(selectedTitleLabel)
     }
 
     // MARK: - Fuzzy Matching
@@ -279,13 +289,38 @@ public final class AppSwitcherPanel: NSPanel {
 
     // MARK: - Layout Building
 
-    private func rebuildWindowViews() {
+    private func refreshWindowViews() {
+        let screenFrame = screenVisibleFrame().map { visibleFrame in
+            guard renderStyle == .horizontal else { return visibleFrame }
+
+            // AppKit rounds panel widths up and frame origins down to whole points.
+            var frame = visibleFrame
+            frame.origin.x = ceil(visibleFrame.minX)
+            frame.size.width = max(0, floor(visibleFrame.maxX) - frame.minX)
+            return frame
+        }
+        rebuildWindowViews(availableWidth: screenFrame?.width)
+        updateSelection()
+        searchContainer.isHidden = searchText.isEmpty
+        if let screenFrame {
+            center(on: screenFrame)
+        }
+    }
+
+    private func rebuildWindowViews(availableWidth: CGFloat?) {
         // Remove existing views
         windowViews.forEach { $0.removeFromSuperview() }
         windowViews.removeAll()
 
         guard !windows.isEmpty else {
-            setContentSize(NSSize(width: 300, height: 80))
+            let emptyWidth: CGFloat = 300
+            let width =
+                renderStyle == .horizontal
+                ? min(emptyWidth, availableWidth ?? emptyWidth) : emptyWidth
+            setContentSize(NSSize(width: width, height: 80))
+            if renderStyle == .horizontal && isSearchActive {
+                positionHorizontalSearchField(panelWidth: width, y: 48)
+            }
             showEmptyState()
             return
         }
@@ -294,7 +329,7 @@ public final class AppSwitcherPanel: NSPanel {
 
         switch renderStyle {
         case .horizontal:
-            buildHorizontalLayout()
+            buildHorizontalLayout(availableWidth: availableWidth)
         case .list:
             buildListLayout()
         }
@@ -315,7 +350,7 @@ public final class AppSwitcherPanel: NSPanel {
             if let contentView = contentBox.contentView {
                 NSLayoutConstraint.activate([
                     label.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
-                    label.centerYAnchor.constraint(equalTo: contentView.centerYAnchor)
+                    label.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
                 ])
             }
         }
@@ -334,37 +369,41 @@ public final class AppSwitcherPanel: NSPanel {
 
     // MARK: - Horizontal Layout
 
-    private func buildHorizontalLayout() {
-        let itemWidth = HorizontalLayout.highlightSize
-        let itemHeight = itemWidth + HorizontalLayout.labelHeight
-        let rowWidth = itemWidth * CGFloat(windows.count)
-        let sidePadding = HorizontalLayout.sidePadding
-        let searchHeight: CGFloat = searchText.isEmpty ? 0 : 32
-        let totalWidth = rowWidth + sidePadding * 2
-        let totalHeight = itemHeight + HorizontalLayout.topPadding + searchHeight
+    private func buildHorizontalLayout(availableWidth: CGFloat?) {
+        let count = CGFloat(windows.count)
+        let preferredWidth =
+            HorizontalLayout.highlightSize * count + HorizontalLayout.sidePadding * 2
+        let totalWidth = min(preferredWidth, availableWidth ?? preferredWidth)
+        let sidePadding = HorizontalLayout.sidePadding(for: totalWidth)
+        let itemWidth = (totalWidth - sidePadding * 2) / count
+        let scale = itemWidth / HorizontalLayout.highlightSize
+        let rowTop = HorizontalLayout.titleHeight + itemWidth
+        let searchHeight: CGFloat = isSearchActive ? 32 : 0
+        let totalHeight = rowTop + HorizontalLayout.topPadding * scale + searchHeight
+        contentBox.cornerRadius = HorizontalLayout.panelCornerRadius * scale
         setContentSize(NSSize(width: totalWidth, height: totalHeight))
 
         for (index, windowInfo) in windows.enumerated() {
-            let item = HorizontalWindowView(windowInfo: windowInfo, index: index)
-            item.frame = NSRect(
+            let itemFrame = NSRect(
                 x: sidePadding + CGFloat(index) * itemWidth,
-                y: 0,
+                y: HorizontalLayout.titleHeight,
                 width: itemWidth,
-                height: itemHeight
+                height: itemWidth
             )
+            let item = HorizontalWindowView(windowInfo: windowInfo, index: index, frame: itemFrame)
             windowViews.append(item)
             contentBox.contentView?.addSubview(item)
         }
 
-        if !searchText.isEmpty {
-            searchContainer.isHidden = false
-            searchContainer.frame = NSRect(
-                x: sidePadding,
-                y: itemHeight + searchHeight - 24,
-                width: rowWidth,
-                height: 24
-            )
+        if isSearchActive {
+            positionHorizontalSearchField(panelWidth: totalWidth, y: rowTop + searchHeight - 24)
         }
+    }
+
+    private func positionHorizontalSearchField(panelWidth: CGFloat, y: CGFloat) {
+        let padding = HorizontalLayout.sidePadding(for: panelWidth)
+        searchContainer.frame = NSRect(
+            x: padding, y: y, width: panelWidth - padding * 2, height: 24)
     }
 
     // MARK: - List Layout
@@ -379,13 +418,16 @@ public final class AppSwitcherPanel: NSPanel {
         let visibleCount = min(windows.count, maxVisibleRows)
 
         for (index, windowInfo) in windows.enumerated() {
-            let rowView = ListWindowRowView(windowInfo: windowInfo, width: panelWidth - (padding * 2), height: rowHeight, index: index)
+            let rowView = ListWindowRowView(
+                windowInfo: windowInfo, width: panelWidth - (padding * 2), height: rowHeight,
+                index: index)
             windowViews.append(rowView)
             contentBox.contentView?.addSubview(rowView)
         }
 
         // Layout vertically (top to bottom)
-        let contentHeight = CGFloat(visibleCount) * rowHeight + CGFloat(max(0, visibleCount - 1)) * 4
+        let contentHeight =
+            CGFloat(visibleCount) * rowHeight + CGFloat(max(0, visibleCount - 1)) * 4
         var yOffset = padding + contentHeight - rowHeight
 
         for (index, view) in windowViews.enumerated() {
@@ -414,7 +456,6 @@ public final class AppSwitcherPanel: NSPanel {
 
         // Update search container position
         if !searchText.isEmpty {
-            searchContainer.isHidden = false
             searchContainer.frame = NSRect(
                 x: padding,
                 y: totalHeight - padding - 24,
@@ -432,6 +473,21 @@ public final class AppSwitcherPanel: NSPanel {
                 listView.isSelected = (index == selectedIndex)
             }
         }
+
+        guard renderStyle == .horizontal, let selectedWindow else {
+            selectedTitleLabel.isHidden = true
+            return
+        }
+
+        selectedTitleLabel.stringValue = selectedWindow.windowTitle ?? selectedWindow.appName
+        let panelWidth = frame.width
+        let margin = min(4, panelWidth / 4)
+        let titleWidth = min(selectedTitleLabel.intrinsicContentSize.width, panelWidth - margin * 2)
+        let centeredX = windowViews[selectedIndex].frame.midX - titleWidth / 2
+        let x = max(margin, min(centeredX, panelWidth - margin - titleWidth))
+        selectedTitleLabel.frame = NSRect(
+            x: x, y: 0, width: titleWidth, height: HorizontalLayout.titleHeight)
+        selectedTitleLabel.isHidden = false
     }
 
     private func ensureSelectionVisible() {
@@ -454,7 +510,8 @@ public final class AppSwitcherPanel: NSPanel {
         }
 
         // Reposition views
-        let contentHeight = CGFloat(visibleCount) * rowHeight + CGFloat(max(0, visibleCount - 1)) * 4
+        let contentHeight =
+            CGFloat(visibleCount) * rowHeight + CGFloat(max(0, visibleCount - 1)) * 4
         var yOffset = padding + contentHeight - rowHeight
 
         for (index, view) in windowViews.enumerated() {
@@ -473,9 +530,7 @@ public final class AppSwitcherPanel: NSPanel {
         }
     }
 
-    private func centerOnScreen() {
-        guard let screen = NSScreen.main else { return }
-        let screenFrame = screen.visibleFrame
+    private func center(on screenFrame: NSRect) {
         let panelFrame = frame
 
         let x = screenFrame.midX - (panelFrame.width / 2)
@@ -512,7 +567,8 @@ private final class BadgeView: NSView {
         font: NSFont,
         textColor: NSColor = .white,
         backgroundColor: NSColor? = nil,
-        cornerRadius: CGFloat = 0
+        cornerRadius: CGFloat = 0,
+        lineBreakMode: NSLineBreakMode = .byClipping
     ) {
         self.label = NSTextField(labelWithString: text)
         self.backgroundColor = backgroundColor
@@ -523,6 +579,7 @@ private final class BadgeView: NSView {
         label.font = font
         label.textColor = textColor
         label.alignment = .center
+        label.lineBreakMode = lineBreakMode
         addSubview(label)
     }
 
@@ -555,22 +612,24 @@ private final class BadgeView: NSView {
 
 private enum HorizontalLayout {
     static let iconSize: CGFloat = 64
-    // The existing panel width is 84 points per item plus 20 points for the two sides.
     static let sidePadding: CGFloat = 10
     static let topPadding = iconSize * 0.25
-    static let labelHeight = iconSize * 0.25
+    static let titleHeight: CGFloat = 16
     static let highlightPadding = (iconSize * 0.15).rounded()
     static let highlightSize = iconSize + highlightPadding * 2
     static let panelCornerRadius = iconSize * 0.3
     static let highlightCornerRadius = iconSize * 0.12
+
+    static func sidePadding(for panelWidth: CGFloat) -> CGFloat {
+        min(sidePadding, panelWidth / 4)
+    }
 }
 
-/// A view displaying a single window icon with label (for horizontal layout)
+/// A view displaying a single window icon in the horizontal row.
 @MainActor
 private final class HorizontalWindowView: NSView {
 
     private let imageView: NSImageView
-    private let label: NSTextField
     private let numberBadge: BadgeView?
     private let workspaceBadge: BadgeView?
     private let selectionBox: NSBox
@@ -582,27 +641,31 @@ private final class HorizontalWindowView: NSView {
         }
     }
 
-    init(windowInfo: WindowInfo, index: Int) {
+    init(windowInfo: WindowInfo, index: Int, frame: NSRect) {
         self.windowInfo = windowInfo
         self.imageView = NSImageView()
-        self.label = NSTextField(labelWithString: "")
-        self.numberBadge = index < 9 ? BadgeView(
-            "\(index + 1)",
-            font: .systemFont(ofSize: 10, weight: .bold),
-            backgroundColor: .systemGray.withAlphaComponent(0.8),
-            cornerRadius: 8
-        ) : nil
+        self.numberBadge =
+            index < 9
+            ? BadgeView(
+                "\(index + 1)",
+                font: .systemFont(ofSize: 10, weight: .bold),
+                backgroundColor: .systemGray.withAlphaComponent(0.8),
+                cornerRadius: 8
+            ) : nil
         self.workspaceBadge = windowInfo.workspace.map { workspace in
             BadgeView(
                 workspace,
                 font: .systemFont(ofSize: 9, weight: .medium),
                 backgroundColor: .systemBlue.withAlphaComponent(0.8),
-                cornerRadius: 6
+                cornerRadius: 6,
+                lineBreakMode: .byTruncatingTail
             )
         }
-        self.selectionBox = makeSelectionBox(cornerRadius: HorizontalLayout.highlightCornerRadius)
+        let scale = frame.width / HorizontalLayout.highlightSize
+        self.selectionBox = makeSelectionBox(
+            cornerRadius: HorizontalLayout.highlightCornerRadius * scale)
 
-        super.init(frame: .zero)
+        super.init(frame: frame)
 
         setupViews()
     }
@@ -617,22 +680,14 @@ private final class HorizontalWindowView: NSView {
 
         // App icon
         imageView.imageScaling = .scaleProportionallyUpOrDown
-        imageView.image = getAppIcon() ?? NSImage(systemSymbolName: "app.fill", accessibilityDescription: windowInfo.appName)
+        imageView.image =
+            getAppIcon()
+            ?? NSImage(systemSymbolName: "app.fill", accessibilityDescription: windowInfo.appName)
         addSubview(imageView)
 
         if let numberBadge {
             addSubview(numberBadge)
         }
-
-        // Window title label (truncated)
-        let displayTitle = windowInfo.windowTitle ?? windowInfo.appName
-        label.stringValue = displayTitle
-        label.alignment = .center
-        label.font = NSFont.systemFont(ofSize: 10)
-        label.textColor = .labelColor
-        label.lineBreakMode = .byTruncatingTail
-        label.maximumNumberOfLines = 1
-        addSubview(label)
 
         if let workspaceBadge {
             addSubview(workspaceBadge)
@@ -650,46 +705,50 @@ private final class HorizontalWindowView: NSView {
     override func layout() {
         super.layout()
 
-        let iconSize = HorizontalLayout.iconSize
-        let labelHeight = HorizontalLayout.labelHeight
-        let highlightSize = HorizontalLayout.highlightSize
-        let iconInset = HorizontalLayout.highlightPadding
+        let scale = bounds.width / HorizontalLayout.highlightSize
+        let iconSize = HorizontalLayout.iconSize * scale
+        let iconInset = HorizontalLayout.highlightPadding * scale
 
         imageView.frame = NSRect(
             x: iconInset,
-            y: labelHeight + iconInset,
+            y: iconInset,
             width: iconSize,
             height: iconSize
         )
-        selectionBox.frame = NSRect(x: 0, y: labelHeight, width: highlightSize, height: highlightSize)
+        selectionBox.frame = bounds
 
-        // Number badge in top-right corner
+        let badgeInset: CGFloat = 2
+        let numberBadgeSize: CGFloat = 16
+        let showsNumberBadge =
+            numberBadge != nil && bounds.width >= numberBadgeSize + badgeInset * 2
         if let numberBadge {
-            numberBadge.frame = NSRect(
-                x: bounds.width - 18,
-                y: bounds.height - 18,
-                width: 16,
-                height: 16
-            )
+            numberBadge.isHidden = !showsNumberBadge
+            if showsNumberBadge {
+                numberBadge.frame = NSRect(
+                    x: bounds.width - badgeInset - numberBadgeSize,
+                    y: bounds.height - badgeInset - numberBadgeSize,
+                    width: numberBadgeSize,
+                    height: numberBadgeSize
+                )
+            }
         }
 
-        // Workspace badge in top-left corner
         if let workspaceBadge {
-            let badgeWidth = max(20, workspaceBadge.textWidth + 8)
-            workspaceBadge.frame = NSRect(
-                x: 2,
-                y: bounds.height - 16,
-                width: badgeWidth,
-                height: 14
-            )
+            let numberBadgeWidth = showsNumberBadge ? numberBadgeSize + badgeInset : 0
+            let availableWidth = bounds.width - badgeInset * 2 - numberBadgeWidth
+            let minimumWidth: CGFloat = 20
+            workspaceBadge.isHidden = availableWidth < minimumWidth
+            if !workspaceBadge.isHidden {
+                let badgeHeight: CGFloat = 14
+                let preferredWidth = max(minimumWidth, workspaceBadge.textWidth + 8)
+                workspaceBadge.frame = NSRect(
+                    x: badgeInset,
+                    y: bounds.height - badgeInset - badgeHeight,
+                    width: min(preferredWidth, availableWidth),
+                    height: badgeHeight
+                )
+            }
         }
-
-        label.frame = NSRect(
-            x: 0,
-            y: 0,
-            width: bounds.width,
-            height: labelHeight
-        )
     }
 }
 
@@ -718,11 +777,13 @@ private final class ListWindowRowView: NSView {
         self.imageView = NSImageView()
         self.appNameLabel = NSTextField(labelWithString: "")
         self.windowTitleLabel = NSTextField(labelWithString: "")
-        self.numberBadge = index < 9 ? BadgeView(
-            "\(index + 1)",
-            font: .monospacedDigitSystemFont(ofSize: 11, weight: .medium),
-            textColor: .secondaryLabelColor
-        ) : nil
+        self.numberBadge =
+            index < 9
+            ? BadgeView(
+                "\(index + 1)",
+                font: .monospacedDigitSystemFont(ofSize: 11, weight: .medium),
+                textColor: .secondaryLabelColor
+            ) : nil
         self.workspaceBadge = windowInfo.workspace.map { workspace in
             BadgeView(
                 workspace,
@@ -748,7 +809,9 @@ private final class ListWindowRowView: NSView {
 
         // App icon
         imageView.imageScaling = .scaleProportionallyUpOrDown
-        imageView.image = getAppIcon() ?? NSImage(systemSymbolName: "app.fill", accessibilityDescription: windowInfo.appName)
+        imageView.image =
+            getAppIcon()
+            ?? NSImage(systemSymbolName: "app.fill", accessibilityDescription: windowInfo.appName)
         addSubview(imageView)
 
         if let numberBadge {
