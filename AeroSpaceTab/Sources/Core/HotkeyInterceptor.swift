@@ -28,19 +28,14 @@ public enum HotkeyEvent: Equatable, Sendable, CustomStringConvertible {
     case activate(scope: WorkspaceScope, backwards: Bool)
     case cycle(backwards: Bool)
     case modifierReleased
-    case escapePressed           // Escape pressed (cancel)
+    case escapePressed  // Escape pressed (cancel)
 
     // Type-to-search events
     case characterTyped(String)  // Alphanumeric character typed for search
-    case backspacePressed        // Backspace to delete search character
+    case backspacePressed  // Backspace to delete search character
 
     // Number shortcuts (1-9)
-    case numberPressed(Int)      // Number key 1-9 to jump to window
-
-    // Quick actions
-    case closeWindow             // Cmd+W - close selected window
-    case hideWindow              // Cmd+H - hide selected window
-    case quitApp                 // Q - quit selected app
+    case numberPressed(Int)  // Number key 1-9 to jump to window
 
     public var description: String {
         switch self {
@@ -58,12 +53,6 @@ public enum HotkeyEvent: Equatable, Sendable, CustomStringConvertible {
             return "Backspace"
         case .numberPressed(let num):
             return "Number: \(num)"
-        case .closeWindow:
-            return "Cmd+W (Close)"
-        case .hideWindow:
-            return "Cmd+H (Hide)"
-        case .quitApp:
-            return "Q (Quit)"
         }
     }
 }
@@ -85,6 +74,7 @@ public final class HotkeyInterceptor {
     private var hotkeyHandler: HotkeyHandler?
     private let settings: Settings
     private var activeModifier: CGEventFlags?
+    private var capturedNumberKeys: Set<Int64> = []
 
     // MARK: - Initialization
 
@@ -130,6 +120,7 @@ public final class HotkeyInterceptor {
 
         hotkeyHandler = nil
         activeModifier = nil
+        capturedNumberKeys.removeAll()
 
         Logger.debug("Hotkey interceptor stopped and cleaned up", category: .hotkey)
     }
@@ -146,21 +137,24 @@ public final class HotkeyInterceptor {
 
     private func installEventTap() throws {
         // Listen for key down, key up, and flags changed (modifier keys)
-        let eventMask: CGEventMask = (1 << CGEventType.keyDown.rawValue)
+        let eventMask: CGEventMask =
+            (1 << CGEventType.keyDown.rawValue)
             | (1 << CGEventType.keyUp.rawValue)
             | (1 << CGEventType.flagsChanged.rawValue)
 
         // Store self in a pointer to pass to the callback
         let userInfo = Unmanaged.passUnretained(self).toOpaque()
 
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: eventMask,
-            callback: Self.eventTapCallback,
-            userInfo: userInfo
-        ) else {
+        guard
+            let tap = CGEvent.tapCreate(
+                tap: .cgSessionEventTap,
+                place: .headInsertEventTap,
+                options: .defaultTap,
+                eventsOfInterest: eventMask,
+                callback: Self.eventTapCallback,
+                userInfo: userInfo
+            )
+        else {
             Logger.error("Failed to create CGEvent tap", category: .hotkey)
             throw HotkeyInterceptorError.eventTapCreationFailed
         }
@@ -190,10 +184,13 @@ public final class HotkeyInterceptor {
         return interceptor.handleEvent(proxy: proxy, type: type, event: event)
     }
 
-    private func handleEvent(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+    private func handleEvent(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent)
+        -> Unmanaged<CGEvent>?
+    {
         // Handle tap disabled events (system can disable taps if they're too slow)
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             Logger.warning("Event tap was disabled, re-enabling", category: .hotkey)
+            capturedNumberKeys.removeAll()
             if activeModifier != nil {
                 activeModifier = nil
                 hotkeyHandler?(.escapePressed)
@@ -211,7 +208,11 @@ public final class HotkeyInterceptor {
             handleFlagsChanged(flags: flags, handler: hotkeyHandler)
         }
 
-        if type == .keyDown && handleKeyDown(keyCode: keyCode, flags: flags, handler: hotkeyHandler) {
+        if type == .keyDown && handleKeyDown(keyCode: keyCode, flags: flags, handler: hotkeyHandler)
+        {
+            return nil
+        }
+        if type == .keyUp && handleKeyUp(keyCode: keyCode) {
             return nil
         }
 
@@ -225,6 +226,11 @@ public final class HotkeyInterceptor {
     }
 
     func handleKeyDown(keyCode: Int64, flags: CGEventFlags, handler: HotkeyHandler?) -> Bool {
+        // Consume repeats even if the switcher modifier was released first.
+        if capturedNumberKeys.contains(keyCode) {
+            return true
+        }
+
         if keyCode == kVK_Tab {
             return handleTab(flags: flags, handler: handler)
         }
@@ -237,34 +243,11 @@ public final class HotkeyInterceptor {
             return true
         }
 
-        // Quick actions with Cmd held
-        if flags.contains(.maskCommand) {
-            switch Int(keyCode) {
-            case kVK_ANSI_W:
-                Logger.debug("Cmd+W detected (close window)", category: .hotkey)
-                handler?(.closeWindow)
-                return true
-            case kVK_ANSI_H:
-                Logger.debug("Cmd+H detected (hide window)", category: .hotkey)
-                handler?(.hideWindow)
-                return true
-            default:
-                break
-            }
-        }
-
-        // Number keys 1-9 for quick selection (without Cmd)
-        if let number = numberFromKeyCode(Int(keyCode)), !flags.contains(.maskCommand) {
+        // Number keys 1-9 for quick selection
+        if let number = numberFromKeyCode(Int(keyCode)) {
             Logger.debug("Number \(number) pressed for quick selection", category: .hotkey)
-            activeModifier = nil
+            capturedNumberKeys.insert(keyCode)
             handler?(.numberPressed(number))
-            return true
-        }
-
-        // Q key for quit (without Cmd)
-        if keyCode == kVK_ANSI_Q && !flags.contains(.maskCommand) {
-            Logger.debug("Q pressed (quit app)", category: .hotkey)
-            handler?(.quitApp)
             return true
         }
 
@@ -275,20 +258,24 @@ public final class HotkeyInterceptor {
             return true
         }
 
-        // Alphanumeric keys for type-to-search (without Cmd modifier)
-        if !flags.contains(.maskCommand) {
-            if let character = characterFromKeyCode(Int(keyCode), shift: flags.contains(.maskShift)) {
-                Logger.debug("Character typed: \(character)", category: .hotkey)
-                handler?(.characterTyped(character))
-                return true
-            }
+        // Alphanumeric keys for type-to-search
+        if let character = characterFromKeyCode(Int(keyCode), shift: flags.contains(.maskShift)) {
+            Logger.debug("Character typed: \(character)", category: .hotkey)
+            handler?(.characterTyped(character))
+            return true
         }
 
         return false
     }
 
+    func handleKeyUp(keyCode: Int64) -> Bool {
+        capturedNumberKeys.remove(keyCode) != nil
+    }
+
     private func handleTab(flags: CGEventFlags, handler: HotkeyHandler?) -> Bool {
-        let modifiers = flags.intersection([.maskCommand, .maskAlternate, .maskControl, .maskSecondaryFn])
+        let modifiers = flags.intersection([
+            .maskCommand, .maskAlternate, .maskControl, .maskSecondaryFn,
+        ])
         let backwards = flags.contains(.maskShift)
         if let activeModifier {
             guard modifiers.contains(activeModifier) else { return false }
@@ -346,7 +333,7 @@ public final class HotkeyInterceptor {
             kVK_ANSI_4: "4", kVK_ANSI_5: "5", kVK_ANSI_6: "6", kVK_ANSI_7: "7",
             kVK_ANSI_8: "8", kVK_ANSI_9: "9",
             kVK_Space: " ",
-            kVK_ANSI_Minus: "-", kVK_ANSI_Period: "."
+            kVK_ANSI_Minus: "-", kVK_ANSI_Period: ".",
         ]
 
         guard let char = lowercaseMap[keyCode] else { return nil }

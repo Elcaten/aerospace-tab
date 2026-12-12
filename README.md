@@ -95,6 +95,10 @@ open --stdout $(tty) --stderr $(tty) AeroSpaceTab.app
 
 Keep the shortcut modifier down and press Tab to select the next window. Add Shift to select the previous window. Release the shortcut modifier to switch to the selected window, or press Escape to cancel.
 
+With either shortcut, keep the modifier down and type letters from an app name or window title to filter the list. Press Delete (`⌫`) to remove the last character.
+
+Press `1` through `9` on the number row to switch immediately to the window at that position in the visible list. If there is no window at that position, the switcher stays open.
+
 ## Configuration
 
 Click the menu bar icon to open Settings:

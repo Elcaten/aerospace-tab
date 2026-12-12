@@ -17,17 +17,14 @@ final class MockAeroSpaceClient: AeroSpaceClientProtocol, @unchecked Sendable {
     var listWindowsInWorkspaceResult: Result<[WindowInfo], Error> = .success([])
     var getFocusedWorkspaceResult: Result<String, Error> = .success("1")
     var focusWindowResult: Result<Void, Error> = .success(())
-    var closeWindowResult: Result<Void, Error> = .success(())
     var listAllWorkspacesResult: Result<[String], Error> = .success(["1", "2", "3"])
 
     var listWindowsCallCount = 0
     var listWindowsInWorkspaceCallCount = 0
     var getFocusedWorkspaceCallCount = 0
     var focusWindowCallCount = 0
-    var closeWindowCallCount = 0
     var listAllWorkspacesCallCount = 0
     var lastFocusedWindowId: Int?
-    var lastClosedWindowId: Int?
     var lastRequestedWorkspace: String?
     var beforeListWindows: (@Sendable () async -> Void)?
 
@@ -52,12 +49,6 @@ final class MockAeroSpaceClient: AeroSpaceClientProtocol, @unchecked Sendable {
         focusWindowCallCount += 1
         lastFocusedWindowId = windowId
         try focusWindowResult.get()
-    }
-
-    func closeWindow(windowId: Int) async throws {
-        closeWindowCallCount += 1
-        lastClosedWindowId = windowId
-        try closeWindowResult.get()
     }
 
     func listAllWorkspaces() async throws -> [String] {
@@ -637,23 +628,26 @@ final class AppSwitcherControllerTests: XCTestCase {
     }
 
     @MainActor
-    func test_closeRefreshesTheOpeningWorkspaceAfterFocusChanges() async {
-        let mockClient = MockAeroSpaceClient()
-        mockClient.getFocusedWorkspaceResult = .success("Work")
-        mockClient.listWindowsInWorkspaceResult = .success([
-            WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)
+    func test_numberSelectionIgnoresPositionsOutsideSearchResults() async {
+        let (sut, mockClient, _) = makeSUT()
+        mockClient.listWindowsResult = .success([
+            WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil),
+            WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil)
         ])
-        let (sut, _, _) = makeSUT(client: mockClient)
+        await sut.activate(scope: .allWorkspaces)
+        sut.handleCharacterInput("Terminal")
 
-        await sut.activate(scope: .currentWorkspace)
-        mockClient.getFocusedWorkspaceResult = .success("Other")
-        await sut.closeSelectedWindow()
+        await sut.selectAndCommit(index: 1)
 
-        XCTAssertEqual(mockClient.lastClosedWindowId, 1)
-        XCTAssertEqual(mockClient.getFocusedWorkspaceCallCount, 1)
-        XCTAssertEqual(mockClient.listWindowsInWorkspaceCallCount, 2)
-        XCTAssertEqual(mockClient.lastRequestedWorkspace, "Work")
-        sut.cancel()
+        XCTAssertEqual(sut.currentState, .active)
+        XCTAssertEqual(mockClient.focusWindowCallCount, 0)
+
+        await sut.selectAndCommit(index: 0)
+
+        XCTAssertEqual(sut.currentState, .idle)
+        XCTAssertEqual(mockClient.lastFocusedWindowId, 2)
+        await sut.commit()
+        XCTAssertEqual(mockClient.focusWindowCallCount, 1)
     }
 
     @MainActor

@@ -27,7 +27,6 @@ final class AeroSpaceSocketTests: XCTestCase {
             .init(["list-windows", "--workspace", workspace, "--json"], .answer(stdout: "[]")),
             .init(["list-workspaces", "--focused"], .answer(stdout: " \(workspace)\n")),
             .init(["focus", "--window-id", "42"], .answer()),
-            .init(["close", "--window-id", "42"], .answer()),
             .init(["list-workspaces", "--all"], .answer(stdout: "1\n\n \(workspace) \n"))
         ]
 
@@ -36,7 +35,6 @@ final class AeroSpaceSocketTests: XCTestCase {
             let workspaceWindows = try await client.listWindowsInWorkspace(workspace)
             let focusedWorkspace = try await client.getFocusedWorkspace()
             try await client.focusWindow(windowId: 42)
-            try await client.closeWindow(windowId: 42)
             let workspaces = try await client.listAllWorkspaces()
 
             XCTAssertEqual(allWindows, windows)
@@ -47,14 +45,14 @@ final class AeroSpaceSocketTests: XCTestCase {
     }
 
     func testCommandFailureUsesServerOutput() async throws {
-        let command = ["close", "--window-id", "42"]
+        let command = ["focus", "--window-id", "42"]
         try await withServer([
             .init(command, .answer(exitCode: 1, stdout: "out", stderr: "Window not found")),
             .init(command, .answer(exitCode: 1, stdout: "out")),
             .init(command, .answer(exitCode: 2))
         ]) { client in
             for message in ["Window not found", "out", "Exit code 2."] {
-                let error = await clientError { try await client.closeWindow(windowId: 42) }
+                let error = await clientError { try await client.focusWindow(windowId: 42) }
                 XCTAssertEqual(error, .commandFailed(message))
             }
         }

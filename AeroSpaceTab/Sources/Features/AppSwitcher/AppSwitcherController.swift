@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import AeroSpaceTabCore
 
 // MARK: - App Switcher Controller
@@ -31,7 +31,7 @@ public final class AppSwitcherController {
 
     private struct Session {
         let id = UUID()
-        var source: WindowSource?
+        var isReady = false
     }
 
     // MARK: - Properties
@@ -90,12 +90,6 @@ public final class AppSwitcherController {
             handleBackspace()
         case .numberPressed(let number):
             await selectAndCommit(index: number - 1)
-        case .closeWindow:
-            await closeSelectedWindow()
-        case .hideWindow:
-            await hideSelectedWindow()
-        case .quitApp:
-            await quitSelectedApp()
         }
     }
 
@@ -126,7 +120,7 @@ public final class AppSwitcherController {
                 return
             }
 
-            session?.source = source
+            session?.isReady = true
             panel.setWindows(sortWindows(windows), renderStyle: Settings.shared.renderStyle)
             if backwards {
                 panel.selectPrevious()
@@ -145,7 +139,7 @@ public final class AppSwitcherController {
 
     /// Called when Tab is pressed while the shortcut modifier is held
     public func selectNext() {
-        guard session?.source != nil else {
+        guard session?.isReady == true else {
             Logger.debug("selectNext called while idle, ignoring", category: .switcher)
             return
         }
@@ -155,7 +149,7 @@ public final class AppSwitcherController {
 
     /// Called when Shift+Tab is pressed while the shortcut modifier is held
     public func selectPrevious() {
-        guard session?.source != nil else {
+        guard session?.isReady == true else {
             Logger.debug("selectPrevious called while idle, ignoring", category: .switcher)
             return
         }
@@ -165,7 +159,7 @@ public final class AppSwitcherController {
 
     /// Commits the selection when the shortcut modifier is released
     public func commit() async {
-        guard session?.source != nil else {
+        guard session?.isReady == true else {
             Logger.debug("commit called while idle, ignoring", category: .switcher)
             return
         }
@@ -214,7 +208,7 @@ public final class AppSwitcherController {
 
     /// Handles a character typed by the user for search filtering
     public func handleCharacterInput(_ character: String) {
-        guard session?.source != nil else {
+        guard session?.isReady == true else {
             Logger.debug("handleCharacterInput called while idle, ignoring", category: .switcher)
             return
         }
@@ -224,7 +218,7 @@ public final class AppSwitcherController {
 
     /// Handles backspace key for search filtering
     public func handleBackspace() {
-        guard session?.source != nil else {
+        guard session?.isReady == true else {
             Logger.debug("handleBackspace called while idle, ignoring", category: .switcher)
             return
         }
@@ -236,103 +230,13 @@ public final class AppSwitcherController {
 
     /// Selects a window by index and commits immediately
     public func selectAndCommit(index: Int) async {
-        guard session?.source != nil else {
+        guard session?.isReady == true else {
             Logger.debug("selectAndCommit called while idle, ignoring", category: .switcher)
             return
         }
 
-        panel.selectIndex(index)
+        guard panel.selectIndex(index) else { return }
         await commit()
-    }
-
-    // MARK: - Quick Actions
-
-    /// Closes the currently selected window
-    public func closeSelectedWindow() async {
-        guard let session, session.source != nil else {
-            Logger.debug("closeSelectedWindow called while idle, ignoring", category: .switcher)
-            return
-        }
-
-        guard let selectedWindow = panel.selectedWindow else {
-            Logger.warning("No window selected to close", category: .switcher)
-            return
-        }
-
-        Logger.info("Closing window: \(selectedWindow.windowId) (\(selectedWindow.appName))", category: .switcher)
-
-        do {
-            try await aerospaceClient.closeWindow(windowId: selectedWindow.windowId)
-            // Refresh the window list
-            await refreshWindowList(for: session)
-        } catch {
-            Logger.error("Failed to close window", error: error, category: .switcher)
-        }
-    }
-
-    /// Hides/minimizes the currently selected window
-    public func hideSelectedWindow() async {
-        guard let session, session.source != nil else {
-            Logger.debug("hideSelectedWindow called while idle, ignoring", category: .switcher)
-            return
-        }
-
-        guard let selectedWindow = panel.selectedWindow else {
-            Logger.warning("No window selected to hide", category: .switcher)
-            return
-        }
-
-        Logger.info("Hiding window: \(selectedWindow.windowId) (\(selectedWindow.appName))", category: .switcher)
-
-        // Hide the app using NSRunningApplication
-        if let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == selectedWindow.appName }) {
-            app.hide()
-            // Refresh the window list
-            await refreshWindowList(for: session)
-        }
-    }
-
-    /// Quits the app of the currently selected window
-    public func quitSelectedApp() async {
-        guard let session, session.source != nil else {
-            Logger.debug("quitSelectedApp called while idle, ignoring", category: .switcher)
-            return
-        }
-
-        guard let selectedWindow = panel.selectedWindow else {
-            Logger.warning("No window selected to quit", category: .switcher)
-            return
-        }
-
-        Logger.info("Quitting app: \(selectedWindow.appName)", category: .switcher)
-
-        // Quit the app using NSRunningApplication
-        if let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == selectedWindow.appName }) {
-            app.terminate()
-            // Refresh the window list after a short delay
-            try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
-            await refreshWindowList(for: session)
-        }
-    }
-
-    /// Refreshes the window list from the same source used to open the switcher.
-    private func refreshWindowList(for activeSession: Session) async {
-        guard session?.id == activeSession.id, let source = activeSession.source,
-              !Task.isCancelled else { return }
-
-        do {
-            let windows = try await fetchWindows(from: source)
-            guard session?.id == activeSession.id, !Task.isCancelled else { return }
-
-            if windows.isEmpty {
-                cancel()
-                return
-            }
-
-            panel.setWindows(sortWindows(windows), renderStyle: Settings.shared.renderStyle)
-        } catch {
-            Logger.error("Failed to refresh window list", error: error, category: .switcher)
-        }
     }
 
     // MARK: - Private - Data Fetching

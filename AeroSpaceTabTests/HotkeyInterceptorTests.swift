@@ -153,6 +153,41 @@ final class HotkeyInterceptorTests: XCTestCase {
 
     // MARK: - Shortcut Routing Tests
 
+    func test_commandTabRoutesHAndWAndQToSearchWhileActive() {
+        var events: [HotkeyEvent] = []
+        let handle: HotkeyInterceptor.HotkeyHandler = { events.append($0) }
+
+        XCTAssertTrue(sut.handleKeyDown(keyCode: Int64(kVK_Tab), flags: .maskCommand, handler: handle))
+        XCTAssertTrue(sut.handleKeyDown(keyCode: Int64(kVK_ANSI_H), flags: .maskCommand, handler: handle))
+        XCTAssertTrue(sut.handleKeyDown(keyCode: Int64(kVK_ANSI_W), flags: .maskCommand, handler: handle))
+        XCTAssertTrue(sut.handleKeyDown(keyCode: Int64(kVK_ANSI_Q), flags: .maskCommand, handler: handle))
+        sut.handleFlagsChanged(flags: [], handler: handle)
+
+        XCTAssertFalse(sut.handleKeyDown(keyCode: Int64(kVK_ANSI_H), flags: .maskCommand, handler: handle))
+        XCTAssertFalse(sut.handleKeyDown(keyCode: Int64(kVK_ANSI_W), flags: .maskCommand, handler: handle))
+        XCTAssertFalse(sut.handleKeyDown(keyCode: Int64(kVK_ANSI_Q), flags: .maskCommand, handler: handle))
+        XCTAssertEqual(events, [
+            .activate(scope: .allWorkspaces, backwards: false),
+            .characterTyped("h"), .characterTyped("w"), .characterTyped("q"), .modifierReleased
+        ])
+    }
+
+    func test_h_q_w_enterSearchWithoutCommand() {
+        var events: [HotkeyEvent] = []
+        let handle: HotkeyInterceptor.HotkeyHandler = { events.append($0) }
+
+        XCTAssertTrue(sut.handleKeyDown(keyCode: Int64(kVK_Tab), flags: .maskAlternate, handler: handle))
+        XCTAssertTrue(sut.handleKeyDown(keyCode: Int64(kVK_ANSI_H), flags: .maskAlternate, handler: handle))
+        XCTAssertTrue(sut.handleKeyDown(keyCode: Int64(kVK_ANSI_W), flags: .maskAlternate, handler: handle))
+        XCTAssertTrue(sut.handleKeyDown(keyCode: Int64(kVK_ANSI_Q), flags: .maskAlternate, handler: handle))
+        sut.handleFlagsChanged(flags: [], handler: handle)
+
+        XCTAssertEqual(events, [
+            .activate(scope: .currentWorkspace, backwards: false),
+            .characterTyped("h"), .characterTyped("w"), .characterTyped("q"), .modifierReleased
+        ])
+    }
+
     func test_defaultShortcutsActivateDifferentScopesAndCommitOnTheirOwnRelease() {
         var events: [HotkeyEvent] = []
         let handle: HotkeyInterceptor.HotkeyHandler = { events.append($0) }
@@ -168,6 +203,26 @@ final class HotkeyInterceptorTests: XCTestCase {
         XCTAssertEqual(events, [
             .activate(scope: .allWorkspaces, backwards: false), .modifierReleased,
             .activate(scope: .currentWorkspace, backwards: true), .modifierReleased
+        ])
+    }
+
+    func test_numberKeyIsConsumedUntilKeyUpEvenAfterModifierRelease() {
+        var events: [HotkeyEvent] = []
+        let handle: HotkeyInterceptor.HotkeyHandler = { events.append($0) }
+        let number = Int64(kVK_ANSI_2)
+
+        XCTAssertTrue(sut.handleKeyDown(keyCode: Int64(kVK_Tab), flags: .maskCommand, handler: handle))
+        XCTAssertTrue(sut.handleKeyDown(keyCode: number, flags: .maskCommand, handler: handle))
+        XCTAssertTrue(sut.handleKeyDown(keyCode: number, flags: .maskCommand, handler: handle))
+        sut.handleFlagsChanged(flags: [], handler: handle)
+        XCTAssertTrue(sut.handleKeyDown(keyCode: number, flags: [], handler: handle))
+        XCTAssertTrue(sut.handleKeyUp(keyCode: number))
+
+        XCTAssertFalse(sut.handleKeyDown(keyCode: number, flags: .maskCommand, handler: handle))
+        XCTAssertFalse(sut.handleKeyUp(keyCode: number))
+        XCTAssertEqual(events, [
+            .activate(scope: .allWorkspaces, backwards: false),
+            .numberPressed(2), .modifierReleased
         ])
     }
 
@@ -241,18 +296,6 @@ final class HotkeyInterceptorTests: XCTestCase {
         XCTAssertNotEqual(HotkeyEvent.numberPressed(1), HotkeyEvent.numberPressed(2))
     }
 
-    func test_hotkeyEvent_closeWindow_isEquatable() {
-        XCTAssertEqual(HotkeyEvent.closeWindow, HotkeyEvent.closeWindow)
-    }
-
-    func test_hotkeyEvent_hideWindow_isEquatable() {
-        XCTAssertEqual(HotkeyEvent.hideWindow, HotkeyEvent.hideWindow)
-    }
-
-    func test_hotkeyEvent_quitApp_isEquatable() {
-        XCTAssertEqual(HotkeyEvent.quitApp, HotkeyEvent.quitApp)
-    }
-
     // MARK: - HotkeyEvent Description Tests
 
     func test_hotkeyEvent_escapePressed_description() {
@@ -269,18 +312,6 @@ final class HotkeyInterceptorTests: XCTestCase {
 
     func test_hotkeyEvent_numberPressed_description() {
         XCTAssertEqual(HotkeyEvent.numberPressed(5).description, "Number: 5")
-    }
-
-    func test_hotkeyEvent_closeWindow_description() {
-        XCTAssertEqual(HotkeyEvent.closeWindow.description, "Cmd+W (Close)")
-    }
-
-    func test_hotkeyEvent_hideWindow_description() {
-        XCTAssertEqual(HotkeyEvent.hideWindow.description, "Cmd+H (Hide)")
-    }
-
-    func test_hotkeyEvent_quitApp_description() {
-        XCTAssertEqual(HotkeyEvent.quitApp.description, "Q (Quit)")
     }
 
 }

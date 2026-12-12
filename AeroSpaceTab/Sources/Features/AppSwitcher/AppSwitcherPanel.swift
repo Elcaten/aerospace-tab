@@ -160,12 +160,13 @@ public final class AppSwitcherPanel: NSPanel {
         ensureSelectionVisible()
     }
 
-    /// Selects window at specific index (for number key shortcuts)
-    public func selectIndex(_ index: Int) {
-        guard index >= 0 && index < windows.count else { return }
+    /// Selects a window by index and returns whether that position exists.
+    public func selectIndex(_ index: Int) -> Bool {
+        guard windows.indices.contains(index) else { return false }
         selectedIndex = index
         updateSelection()
         ensureSelectionVisible()
+        return true
     }
 
     /// Returns the currently selected window, if any

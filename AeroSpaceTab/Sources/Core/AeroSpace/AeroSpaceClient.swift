@@ -37,7 +37,6 @@ public protocol AeroSpaceClientProtocol: Sendable {
     func listWindowsInWorkspace(_ workspace: String) async throws -> [WindowInfo]
     func getFocusedWorkspace() async throws -> String
     func focusWindow(windowId: Int) async throws
-    func closeWindow(windowId: Int) async throws
     func listAllWorkspaces() async throws -> [String]
 }
 
@@ -99,13 +98,6 @@ public final class AeroSpaceClient: AeroSpaceClientProtocol, Sendable {
         Logger.debug("Focusing window: \(windowId)", category: .aerospace)
         _ = try await runCommand(["focus", "--window-id", String(windowId)])
         Logger.info("Focused window \(windowId)", category: .aerospace)
-    }
-
-    /// Closes a specific window by its ID
-    public func closeWindow(windowId: Int) async throws {
-        Logger.debug("Closing window: \(windowId)", category: .aerospace)
-        _ = try await runCommand(["close", "--window-id", String(windowId)])
-        Logger.info("Closed window \(windowId)", category: .aerospace)
     }
 
     /// Lists all workspace names
