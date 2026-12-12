@@ -335,11 +335,14 @@ public final class AppSwitcherPanel: NSPanel {
         let spacing: CGFloat = 12
         let searchHeight: CGFloat = searchText.isEmpty ? 0 : 32
 
+        // Subtract the box margin to measure horizontal padding from the panel edges.
+        let horizontalBoxMargin = contentBox.contentViewMargins.width
+
         // Position search field at top if active
         if !searchText.isEmpty {
             searchContainer.isHidden = false
             searchContainer.frame = NSRect(
-                x: padding,
+                x: padding - horizontalBoxMargin,
                 y: 0, // Will be set after panel resize
                 width: 200,
                 height: 24
@@ -357,7 +360,7 @@ public final class AppSwitcherPanel: NSPanel {
         let yOffset = padding
         for view in windowViews {
             view.frame = NSRect(
-                x: xOffset,
+                x: xOffset - horizontalBoxMargin,
                 y: yOffset,
                 width: iconSize,
                 height: iconSize + 20 // Extra space for label
@@ -373,7 +376,7 @@ public final class AppSwitcherPanel: NSPanel {
         // Update search container position
         if !searchText.isEmpty {
             searchContainer.frame = NSRect(
-                x: padding,
+                x: padding - horizontalBoxMargin,
                 y: totalHeight - padding - 24,
                 width: totalWidth - (padding * 2),
                 height: 24

@@ -5,7 +5,7 @@ import AeroSpaceTabFeatures
 
 final class AppSwitcherPanelTests: XCTestCase {
     @MainActor
-    func testHorizontalPanelWidthFitsItems() {
+    func testHorizontalPanelWidthFitsItemsWithEqualPadding() throws {
         let panel = AppSwitcherPanel()
         let windows = (1...4).map { WindowInfo(windowId: $0, appName: "App \($0)", windowTitle: nil) }
         let expectedWidths: [CGFloat] = [96, 172, 248, 324]
@@ -13,8 +13,25 @@ final class AppSwitcherPanelTests: XCTestCase {
         for (index, expectedWidth) in expectedWidths.enumerated() {
             let count = index + 1
             panel.setWindows(Array(windows.prefix(count)), renderStyle: .horizontal)
+            panel.layoutIfNeeded()
 
             XCTAssertEqual(panel.frame.width, expectedWidth, "\(count) items")
+
+            let panelContent = try XCTUnwrap(panel.contentView)
+            let contentBox = try XCTUnwrap(panelContent.subviews.first as? NSBox)
+            let boxContent = try XCTUnwrap(contentBox.contentView)
+            let items = boxContent.subviews.filter { $0.subviews.first is NSBox }
+            let firstItem = try XCTUnwrap(items.first)
+            let lastItem = try XCTUnwrap(items.last)
+            let firstFrame = firstItem.convert(firstItem.bounds, to: panelContent)
+            let lastFrame = lastItem.convert(lastItem.bounds, to: panelContent)
+
+            XCTAssertEqual(firstFrame.minX, 16, "Left padding for \(count) items")
+            XCTAssertEqual(
+                panelContent.bounds.maxX - lastFrame.maxX,
+                16,
+                "Right padding for \(count) items"
+            )
         }
     }
 
