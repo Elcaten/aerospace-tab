@@ -366,7 +366,7 @@ public final class AppSwitcherPanel: NSPanel {
         }
 
         // Resize panel to fit
-        let totalWidth = max(xOffset - spacing + padding, 300)
+        let totalWidth = xOffset - spacing + padding
         let totalHeight = iconSize + 20 + (padding * 2) + searchHeight
         setContentSize(NSSize(width: totalWidth, height: totalHeight))
 
