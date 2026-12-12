@@ -1,6 +1,6 @@
 import AppKit
 
-/// Represents a window returned by AeroSpace CLI
+/// Represents a window returned by AeroSpace.
 public struct WindowInfo: Codable, Equatable, Identifiable, Sendable {
     public let windowId: Int
     public let appName: String

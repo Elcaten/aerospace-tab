@@ -164,7 +164,7 @@ final class AppSwitcherControllerTests: XCTestCase {
     @MainActor
     func test_activate_withError_staysIdle() async {
         let mockClient = MockAeroSpaceClient()
-        mockClient.getFocusedWorkspaceResult = .failure(AeroSpaceClientError.aerospaceNotInstalled)
+        mockClient.getFocusedWorkspaceResult = .failure(AeroSpaceClientError.socketUnavailable)
         let (sut, _, _) = makeSUT(client: mockClient)
 
         await sut.activate()

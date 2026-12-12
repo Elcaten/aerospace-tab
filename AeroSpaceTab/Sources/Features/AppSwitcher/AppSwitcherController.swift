@@ -35,7 +35,7 @@ public final class AppSwitcherController {
 
     /// Creates a new app switcher controller
     /// - Parameters:
-    ///   - aerospaceClient: Client for AeroSpace CLI operations (defaults to standard client)
+    ///   - aerospaceClient: Client for AeroSpace commands (defaults to the socket client)
     ///   - windowOrderTracker: Tracker for window focus order (defaults to shared instance)
     public init(
         aerospaceClient: AeroSpaceClientProtocol? = nil,

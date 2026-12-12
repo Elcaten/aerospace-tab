@@ -35,7 +35,7 @@ Shows detailed window information — ideal when you have many windows with simi
 ## Requirements
 
 - **macOS 13.0** (Ventura) or later
-- **[AeroSpace](https://github.com/nikitabobko/AeroSpace)** window manager installed
+- **[AeroSpace](https://github.com/nikitabobko/AeroSpace) 0.21.0-Beta or later**. The running app supplies the Unix socket.
 - **Accessibility permissions** (required for keyboard interception)
 
 ## Installation
@@ -119,13 +119,13 @@ AeroSpaceTab/
 ├── Sources/
 │   ├── App/                    # Application entry point
 │   ├── Core/                   # Core functionality
-│   │   ├── AeroSpace/          # AeroSpace CLI integration
+│   │   ├── AeroSpace/          # AeroSpace socket client
 │   │   ├── HotkeyInterceptor   # Keyboard event handling
 │   │   ├── Settings            # User preferences
 │   │   └── StatusBar           # Menu bar icon
 │   └── Features/
 │       └── AppSwitcher/        # Window switcher UI
-└── Tests/                      # Unit tests (127 tests)
+└── Tests/                      # Unit and socket tests
 ```
 
 ## Technical Details
@@ -133,20 +133,16 @@ AeroSpaceTab/
 ### How It Works
 
 1. **Hotkey Interception**: Uses a CGEvent tap to intercept Cmd+Tab before macOS handles it
-2. **AeroSpace Integration**: Queries the AeroSpace CLI for windows in the current workspace
+2. **AeroSpace Integration**. Sends workspace and window queries to AeroSpace over a Unix socket.
 3. **Window Focusing**: Uses AeroSpace's `focus` command to switch windows
 
 ### Why Accessibility Permissions?
 
 macOS requires Accessibility permissions for any app that monitors global keyboard events. This is a security feature to prevent keyloggers. AeroSpace Tab only listens for Cmd+Tab combinations and does not log or transmit any keystrokes.
 
-### AeroSpace CLI Commands Used
+### AeroSpace Socket
 
-```bash
-aerospace list-workspaces --focused    # Get current workspace
-aerospace list-windows --workspace N   # List windows in workspace
-aerospace focus --window-id ID         # Focus a specific window
-```
+AeroSpace Tab connects to `/tmp/bobko.aerospace-<username>.sock` for each command. A manual installation of `AeroSpace.app` is sufficient. [AeroSpace socket protocol](https://nikitabobko.github.io/AeroSpace/guide#socket-protocol)
 
 ## Development
 
@@ -174,10 +170,10 @@ swift test
 swift test
 ```
 
-All 127 tests should pass. Tests cover:
+The tests cover the following.
 - Settings persistence
 - Window order tracking
-- AeroSpace client mocking
+- AeroSpace socket requests and error handling
 - App switcher state management
 
 ## Troubleshooting
@@ -189,14 +185,11 @@ All 127 tests should pass. Tests cover:
 3. Re-add the app and ensure it's enabled
 4. Restart AeroSpace Tab
 
-### AeroSpace not found
+### AeroSpace connection error
 
-Ensure AeroSpace is installed and accessible:
-
-```bash
-which aerospace
-# Should output: /opt/homebrew/bin/aerospace (or similar)
-```
+1. Start `AeroSpace.app` under the same macOS user account as AeroSpace Tab.
+2. Check that you have AeroSpace 0.21.0-Beta or later.
+3. Try Cmd+Tab again. If the error continues, open Console and filter for `com.aerospacelab.AeroSpaceTab`.
 
 ### Cmd+Tab not intercepted
 
@@ -207,7 +200,7 @@ which aerospace
 ### No windows shown
 
 1. Ensure you have windows in the current AeroSpace workspace
-2. Check that AeroSpace is running: `aerospace list-windows --all`
+2. Check that `AeroSpace.app` is running.
 
 ## App Store Distribution Note
 

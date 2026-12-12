@@ -208,8 +208,8 @@ final class AeroSpaceClientTests: XCTestCase {
 
     func test_aerospaceClientError_isEquatable() {
         XCTAssertEqual(
-            AeroSpaceClientError.aerospaceNotInstalled,
-            AeroSpaceClientError.aerospaceNotInstalled
+            AeroSpaceClientError.socketUnavailable,
+            AeroSpaceClientError.socketUnavailable
         )
         XCTAssertEqual(
             AeroSpaceClientError.commandFailed("error"),
@@ -227,7 +227,7 @@ final class AeroSpaceClientTests: XCTestCase {
 
     func test_aerospaceClientError_differentTypes_areNotEqual() {
         XCTAssertNotEqual(
-            AeroSpaceClientError.aerospaceNotInstalled,
+            AeroSpaceClientError.socketUnavailable,
             AeroSpaceClientError.commandFailed("error")
         )
         XCTAssertNotEqual(

@@ -11,7 +11,7 @@ AeroSpace is a tiling window manager for macOS, inspired by i3wm.
 ### Key Concepts
 - Tree-based window layout (workspaces contain windows in a tree structure)
 - Workspaces are bound to monitors
-- Commands are sent via `aerospace` CLI tool
+- AeroSpace Tab sends commands through the AeroSpace Unix socket
 - Configuration via `~/.aerospace.toml`
 
 ### Common CLI Commands
@@ -25,14 +25,13 @@ aerospace list-apps                   # List running applications
 ```
 
 ### Integration Points
-- Use `aerospace list-windows --json` for structured data
+- Send `list-windows` with `--json` for structured data
 - Window IDs are stable during app lifecycle
 - Workspace names can be numbers or strings
 - Monitor assignment is automatic based on config
 
 ### Best Practices for AeroSpace Integration
 - Parse JSON output for reliable data extraction
-- Cache window lists to minimize CLI calls
 - Handle workspace transitions gracefully
 - Respect user's existing AeroSpace configuration
 

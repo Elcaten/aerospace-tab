@@ -2,16 +2,25 @@ import Foundation
 
 // MARK: - Errors
 
-/// Errors that can occur when interacting with AeroSpace CLI
+/// Errors that can occur when communicating with AeroSpace.
 public enum AeroSpaceClientError: Error, Equatable, LocalizedError {
-    case aerospaceNotInstalled
+    case socketUnavailable
+    case unsupportedProtocol(UInt32)
+    case timedOut
+    case transportError(String)
     case commandFailed(String)
     case parseError(String)
 
     public var errorDescription: String? {
         switch self {
-        case .aerospaceNotInstalled:
-            return "AeroSpace is not installed at the expected location"
+        case .socketUnavailable:
+            return "AeroSpace socket is unavailable. Start AeroSpace 0.21.0-Beta or later."
+        case .unsupportedProtocol(let version):
+            return "AeroSpace uses socket protocol \(version). Install an AeroSpace version that supports protocol 1 (0.21.0-Beta or later)."
+        case .timedOut:
+            return "AeroSpace did not reply within the time limit."
+        case .transportError(let message):
+            return "AeroSpace socket error: \(message)"
         case .commandFailed(let message):
             return "AeroSpace command failed: \(message)"
         case .parseError(let message):
@@ -22,7 +31,7 @@ public enum AeroSpaceClientError: Error, Equatable, LocalizedError {
 
 // MARK: - Protocol
 
-/// Protocol for AeroSpace CLI operations, enabling testability
+/// Commands that AeroSpace Tab sends to AeroSpace.
 public protocol AeroSpaceClientProtocol: Sendable {
     func listWindows() async throws -> [WindowInfo]
     func listWindowsInWorkspace(_ workspace: String) async throws -> [WindowInfo]
@@ -34,31 +43,17 @@ public protocol AeroSpaceClientProtocol: Sendable {
 
 // MARK: - Client Implementation
 
-/// Client for interacting with AeroSpace window manager via CLI
+/// Client that sends commands to the AeroSpace socket.
 public final class AeroSpaceClient: AeroSpaceClientProtocol, Sendable {
 
-    // MARK: - Properties
+    private let socket: AeroSpaceSocket
 
-    private let aerospaceExecutable: String
+    public convenience init() {
+        self.init(socketPath: "/tmp/bobko.aerospace-\(NSUserName()).sock")
+    }
 
-    /// Common installation paths for AeroSpace
-    private static let defaultPaths = [
-        "/opt/homebrew/bin/aerospace",  // Apple Silicon Homebrew
-        "/usr/local/bin/aerospace",      // Intel Homebrew
-        "/usr/bin/aerospace"             // System path
-    ]
-
-    // MARK: - Initialization
-
-    /// Creates a new AeroSpace client
-    /// - Parameter aerospaceExecutable: Path to the aerospace executable.
-    ///   If nil, searches common installation paths.
-    public init(aerospaceExecutable: String? = nil) {
-        if let path = aerospaceExecutable {
-            self.aerospaceExecutable = path
-        } else {
-            self.aerospaceExecutable = Self.findAeroSpaceExecutable() ?? Self.defaultPaths[0]
-        }
+    init(socketPath: String, timeout: Duration = .seconds(2)) {
+        socket = AeroSpaceSocket(path: socketPath, timeout: timeout)
     }
 
     // MARK: - Public API
@@ -121,57 +116,14 @@ public final class AeroSpaceClient: AeroSpaceClientProtocol, Sendable {
         return workspaces
     }
 
-    // MARK: - Private - Executable Discovery
-
-    private static func findAeroSpaceExecutable() -> String? {
-        for path in defaultPaths {
-            if FileManager.default.fileExists(atPath: path) {
-                Logger.debug("Found AeroSpace at: \(path)", category: .aerospace)
-                return path
-            }
-        }
-        Logger.warning("AeroSpace not found in common paths", category: .aerospace)
-        return nil
-    }
-
     // MARK: - Private - Command Execution
 
     private func runCommand(_ arguments: [String]) async throws -> String {
-        // Check if aerospace is installed
-        guard FileManager.default.fileExists(atPath: aerospaceExecutable) else {
-            Logger.error("AeroSpace not found at: \(aerospaceExecutable)", category: .aerospace)
-            throw AeroSpaceClientError.aerospaceNotInstalled
-        }
-
-        return try await withCheckedThrowingContinuation { continuation in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: aerospaceExecutable)
-            process.arguments = arguments
-
-            let pipe = Pipe()
-            let errorPipe = Pipe()
-            process.standardOutput = pipe
-            process.standardError = errorPipe
-
-            do {
-                try process.run()
-                process.waitUntilExit()
-
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                let output = String(data: data, encoding: .utf8) ?? ""
-
-                if process.terminationStatus != 0 {
-                    let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
-                    let errorOutput = String(data: errorData, encoding: .utf8) ?? output
-                    Logger.error("Command failed with status \(process.terminationStatus): \(errorOutput)", category: .aerospace)
-                    continuation.resume(throwing: AeroSpaceClientError.commandFailed(errorOutput))
-                } else {
-                    continuation.resume(returning: output)
-                }
-            } catch {
-                Logger.error("Failed to run command", error: error, category: .aerospace)
-                continuation.resume(throwing: AeroSpaceClientError.commandFailed(error.localizedDescription))
-            }
+        do {
+            return try await socket.run(arguments)
+        } catch {
+            Logger.error(error.localizedDescription, category: .aerospace)
+            throw error
         }
     }
 
