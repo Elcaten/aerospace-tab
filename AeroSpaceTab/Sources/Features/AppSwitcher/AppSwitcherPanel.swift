@@ -612,7 +612,7 @@ private final class BadgeView: NSView {
 
 private enum HorizontalLayout {
     static let iconSize: CGFloat = 64
-    static let sidePadding: CGFloat = 10
+    static let sidePadding: CGFloat = (iconSize * 0.15).rounded()
     static let topPadding = iconSize * 0.25
     static let titleHeight: CGFloat = 16
     static let highlightPadding = (iconSize * 0.15).rounded()
