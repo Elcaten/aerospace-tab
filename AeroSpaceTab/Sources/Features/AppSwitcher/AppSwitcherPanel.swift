@@ -499,6 +499,58 @@ private func makeSelectionBox(cornerRadius: CGFloat) -> NSBox {
     return box
 }
 
+@MainActor
+private final class BadgeView: NSView {
+    private let label: NSTextField
+    private let backgroundColor: NSColor?
+    private let cornerRadius: CGFloat
+
+    var textWidth: CGFloat { label.intrinsicContentSize.width }
+
+    init(
+        _ text: String,
+        font: NSFont,
+        textColor: NSColor = .white,
+        backgroundColor: NSColor? = nil,
+        cornerRadius: CGFloat = 0
+    ) {
+        self.label = NSTextField(labelWithString: text)
+        self.backgroundColor = backgroundColor
+        self.cornerRadius = cornerRadius
+
+        super.init(frame: .zero)
+
+        label.font = font
+        label.textColor = textColor
+        label.alignment = .center
+        addSubview(label)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layout() {
+        super.layout()
+
+        let height = min(label.intrinsicContentSize.height, bounds.height)
+        label.frame = NSRect(
+            x: bounds.minX,
+            y: bounds.midY - height / 2,
+            width: bounds.width,
+            height: height
+        )
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let backgroundColor else { return }
+
+        backgroundColor.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: cornerRadius, yRadius: cornerRadius).fill()
+    }
+}
+
 // MARK: - HorizontalWindowView
 
 private enum HorizontalLayout {
@@ -519,11 +571,10 @@ private final class HorizontalWindowView: NSView {
 
     private let imageView: NSImageView
     private let label: NSTextField
-    private let numberBadge: NSTextField
-    private let workspaceBadge: NSTextField
+    private let numberBadge: BadgeView?
+    private let workspaceBadge: BadgeView?
     private let selectionBox: NSBox
     private let windowInfo: WindowInfo
-    private let index: Int
 
     var isSelected: Bool = false {
         didSet {
@@ -533,11 +584,22 @@ private final class HorizontalWindowView: NSView {
 
     init(windowInfo: WindowInfo, index: Int) {
         self.windowInfo = windowInfo
-        self.index = index
         self.imageView = NSImageView()
         self.label = NSTextField(labelWithString: "")
-        self.numberBadge = NSTextField(labelWithString: "")
-        self.workspaceBadge = NSTextField(labelWithString: "")
+        self.numberBadge = index < 9 ? BadgeView(
+            "\(index + 1)",
+            font: .systemFont(ofSize: 10, weight: .bold),
+            backgroundColor: .systemGray.withAlphaComponent(0.8),
+            cornerRadius: 8
+        ) : nil
+        self.workspaceBadge = windowInfo.workspace.map { workspace in
+            BadgeView(
+                workspace,
+                font: .systemFont(ofSize: 9, weight: .medium),
+                backgroundColor: .systemBlue.withAlphaComponent(0.8),
+                cornerRadius: 6
+            )
+        }
         self.selectionBox = makeSelectionBox(cornerRadius: HorizontalLayout.highlightCornerRadius)
 
         super.init(frame: .zero)
@@ -558,19 +620,7 @@ private final class HorizontalWindowView: NSView {
         imageView.image = getAppIcon() ?? NSImage(systemSymbolName: "app.fill", accessibilityDescription: windowInfo.appName)
         addSubview(imageView)
 
-        // Number badge (1-9)
-        if index < 9 {
-            numberBadge.stringValue = "\(index + 1)"
-            numberBadge.alignment = .center
-            numberBadge.font = NSFont.systemFont(ofSize: 10, weight: .bold)
-            numberBadge.textColor = .white
-            numberBadge.backgroundColor = NSColor.systemGray.withAlphaComponent(0.8)
-            numberBadge.isBordered = false
-            numberBadge.isEditable = false
-            numberBadge.drawsBackground = true
-            numberBadge.wantsLayer = true
-            numberBadge.layer?.cornerRadius = 8
-            numberBadge.layer?.masksToBounds = true
+        if let numberBadge {
             addSubview(numberBadge)
         }
 
@@ -584,19 +634,7 @@ private final class HorizontalWindowView: NSView {
         label.maximumNumberOfLines = 1
         addSubview(label)
 
-        // Workspace badge (for cross-workspace mode)
-        if let workspace = windowInfo.workspace {
-            workspaceBadge.stringValue = workspace
-            workspaceBadge.alignment = .center
-            workspaceBadge.font = NSFont.systemFont(ofSize: 9, weight: .medium)
-            workspaceBadge.textColor = .white
-            workspaceBadge.backgroundColor = NSColor.systemBlue.withAlphaComponent(0.8)
-            workspaceBadge.isBordered = false
-            workspaceBadge.isEditable = false
-            workspaceBadge.drawsBackground = true
-            workspaceBadge.wantsLayer = true
-            workspaceBadge.layer?.cornerRadius = 6
-            workspaceBadge.layer?.masksToBounds = true
+        if let workspaceBadge {
             addSubview(workspaceBadge)
         }
     }
@@ -626,7 +664,7 @@ private final class HorizontalWindowView: NSView {
         selectionBox.frame = NSRect(x: 0, y: labelHeight, width: highlightSize, height: highlightSize)
 
         // Number badge in top-right corner
-        if index < 9 {
+        if let numberBadge {
             numberBadge.frame = NSRect(
                 x: bounds.width - 18,
                 y: bounds.height - 18,
@@ -636,8 +674,8 @@ private final class HorizontalWindowView: NSView {
         }
 
         // Workspace badge in top-left corner
-        if windowInfo.workspace != nil {
-            let badgeWidth = max(20, workspaceBadge.intrinsicContentSize.width + 8)
+        if let workspaceBadge {
+            let badgeWidth = max(20, workspaceBadge.textWidth + 8)
             workspaceBadge.frame = NSRect(
                 x: 2,
                 y: bounds.height - 16,
@@ -664,11 +702,10 @@ private final class ListWindowRowView: NSView {
     private let imageView: NSImageView
     private let appNameLabel: NSTextField
     private let windowTitleLabel: NSTextField
-    private let numberBadge: NSTextField
-    private let workspaceBadge: NSTextField
+    private let numberBadge: BadgeView?
+    private let workspaceBadge: BadgeView?
     private let selectionBox: NSBox
     private let windowInfo: WindowInfo
-    private let index: Int
 
     var isSelected: Bool = false {
         didSet {
@@ -678,12 +715,22 @@ private final class ListWindowRowView: NSView {
 
     init(windowInfo: WindowInfo, width: CGFloat, height: CGFloat, index: Int) {
         self.windowInfo = windowInfo
-        self.index = index
         self.imageView = NSImageView()
         self.appNameLabel = NSTextField(labelWithString: "")
         self.windowTitleLabel = NSTextField(labelWithString: "")
-        self.numberBadge = NSTextField(labelWithString: "")
-        self.workspaceBadge = NSTextField(labelWithString: "")
+        self.numberBadge = index < 9 ? BadgeView(
+            "\(index + 1)",
+            font: .monospacedDigitSystemFont(ofSize: 11, weight: .medium),
+            textColor: .secondaryLabelColor
+        ) : nil
+        self.workspaceBadge = windowInfo.workspace.map { workspace in
+            BadgeView(
+                workspace,
+                font: .monospacedDigitSystemFont(ofSize: 10, weight: .medium),
+                backgroundColor: .systemBlue.withAlphaComponent(0.8),
+                cornerRadius: 4
+            )
+        }
         self.selectionBox = makeSelectionBox(cornerRadius: 6)
 
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: height))
@@ -704,15 +751,7 @@ private final class ListWindowRowView: NSView {
         imageView.image = getAppIcon() ?? NSImage(systemSymbolName: "app.fill", accessibilityDescription: windowInfo.appName)
         addSubview(imageView)
 
-        // Number badge (1-9)
-        if index < 9 {
-            numberBadge.stringValue = "\(index + 1)"
-            numberBadge.alignment = .center
-            numberBadge.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-            numberBadge.textColor = .secondaryLabelColor
-            numberBadge.isBordered = false
-            numberBadge.isEditable = false
-            numberBadge.drawsBackground = false
+        if let numberBadge {
             addSubview(numberBadge)
         }
 
@@ -732,19 +771,7 @@ private final class ListWindowRowView: NSView {
         windowTitleLabel.maximumNumberOfLines = 1
         addSubview(windowTitleLabel)
 
-        // Workspace badge (for cross-workspace mode)
-        if let workspace = windowInfo.workspace {
-            workspaceBadge.stringValue = workspace
-            workspaceBadge.alignment = .center
-            workspaceBadge.font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium)
-            workspaceBadge.textColor = .white
-            workspaceBadge.backgroundColor = NSColor.systemBlue.withAlphaComponent(0.8)
-            workspaceBadge.isBordered = false
-            workspaceBadge.isEditable = false
-            workspaceBadge.drawsBackground = true
-            workspaceBadge.wantsLayer = true
-            workspaceBadge.layer?.cornerRadius = 4
-            workspaceBadge.layer?.masksToBounds = true
+        if let workspaceBadge {
             addSubview(workspaceBadge)
         }
     }
@@ -762,13 +789,13 @@ private final class ListWindowRowView: NSView {
 
         let iconSize: CGFloat = 32
         let padding: CGFloat = 8
-        let numberWidth: CGFloat = index < 9 ? 20 : 0
+        let numberWidth: CGFloat = numberBadge == nil ? 0 : 20
         let textX = padding + numberWidth + iconSize + 10
 
         selectionBox.frame = bounds
 
         // Number badge on the left
-        if index < 9 {
+        if let numberBadge {
             numberBadge.frame = NSRect(
                 x: padding,
                 y: (bounds.height - 16) / 2,
@@ -788,8 +815,8 @@ private final class ListWindowRowView: NSView {
 
         // Calculate workspace badge width if present
         let workspaceBadgeWidth: CGFloat
-        if windowInfo.workspace != nil {
-            workspaceBadgeWidth = max(24, workspaceBadge.intrinsicContentSize.width + 12)
+        if let workspaceBadge {
+            workspaceBadgeWidth = max(24, workspaceBadge.textWidth + 12)
         } else {
             workspaceBadgeWidth = 0
         }
@@ -828,7 +855,7 @@ private final class ListWindowRowView: NSView {
         }
 
         // Workspace badge on the right
-        if windowInfo.workspace != nil {
+        if let workspaceBadge {
             workspaceBadge.frame = NSRect(
                 x: bounds.width - padding - workspaceBadgeWidth,
                 y: (bounds.height - 18) / 2,

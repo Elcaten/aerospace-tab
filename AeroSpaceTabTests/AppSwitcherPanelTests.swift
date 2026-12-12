@@ -71,6 +71,42 @@ final class AppSwitcherPanelTests: XCTestCase {
     }
 
     @MainActor
+    func testBadgeTextIsCenteredInBothStyles() throws {
+        let panel = AppSwitcherPanel()
+        let windows = [
+            WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil, workspace: "A"),
+            WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil, workspace: "Dev")
+        ]
+
+        for style in RenderStyle.allCases {
+            panel.setWindows(windows, renderStyle: style)
+            panel.layoutIfNeeded()
+
+            let contentBox = try XCTUnwrap(panel.contentView?.subviews.first as? NSBox)
+            let contentView = try XCTUnwrap(contentBox.contentView)
+            let items = contentView.subviews.filter { $0.subviews.first is NSBox }
+            XCTAssertEqual(items.count, 2)
+
+            for (item, expectedTexts) in zip(items, [["1", "A"], ["2", "Dev"]]) {
+                let badgeLabels = item.subviews.compactMap { view in
+                    (view as? NSTextField) ?? (view.subviews.first as? NSTextField)
+                }
+                for text in expectedTexts {
+                    let label = try XCTUnwrap(badgeLabels.first { $0.stringValue == text })
+                    let badge = try XCTUnwrap(label.superview === item ? label : label.superview)
+                    let labelFrame = label.convert(label.bounds, to: badge)
+                    let message = "\(style), badge \(text)"
+
+                    XCTAssertEqual(label.alignment, .center, message)
+                    XCTAssertEqual(labelFrame.width, badge.bounds.width, message)
+                    XCTAssertEqual(labelFrame.height, label.intrinsicContentSize.height, message)
+                    XCTAssertEqual(labelFrame.midY, badge.bounds.midY, message)
+                }
+            }
+        }
+    }
+
+    @MainActor
     func testSelectionMovesBorderlessHighlightInBothStyles() throws {
         let panel = AppSwitcherPanel()
         let windows = [
