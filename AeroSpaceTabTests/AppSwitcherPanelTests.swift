@@ -8,7 +8,7 @@ final class AppSwitcherPanelTests: XCTestCase {
     func testHorizontalPanelWidthFitsItemsWithEqualPadding() throws {
         let panel = AppSwitcherPanel()
         let windows = (1...4).map { WindowInfo(windowId: $0, appName: "App \($0)", windowTitle: nil) }
-        let expectedWidths: [CGFloat] = [96, 172, 248, 324]
+        let expectedWidths: [CGFloat] = [104, 188, 272, 356]
 
         for (index, expectedWidth) in expectedWidths.enumerated() {
             let count = index + 1
@@ -21,6 +21,10 @@ final class AppSwitcherPanelTests: XCTestCase {
             let contentBox = try XCTUnwrap(panelContent.subviews.first as? NSBox)
             let boxContent = try XCTUnwrap(contentBox.contentView)
             let items = boxContent.subviews.filter { $0.subviews.first is NSBox }
+            for item in items {
+                let iconView = try XCTUnwrap(item.subviews.first { $0 is NSImageView })
+                XCTAssertEqual(iconView.frame.size, NSSize(width: 64, height: 64))
+            }
             let firstItem = try XCTUnwrap(items.first)
             let lastItem = try XCTUnwrap(items.last)
             let firstFrame = firstItem.convert(firstItem.bounds, to: panelContent)
@@ -45,11 +49,11 @@ final class AppSwitcherPanelTests: XCTestCase {
 
         panel.filterWindows(with: "Safari")
 
-        XCTAssertEqual(panel.frame.width, 96)
+        XCTAssertEqual(panel.frame.width, 104)
 
         panel.clearSearch()
 
-        XCTAssertEqual(panel.frame.width, 172)
+        XCTAssertEqual(panel.frame.width, 188)
     }
 
     @MainActor

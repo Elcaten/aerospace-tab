@@ -330,7 +330,8 @@ public final class AppSwitcherPanel: NSPanel {
     // MARK: - Horizontal Layout
 
     private func buildHorizontalLayout() {
-        let iconSize: CGFloat = 64
+        let itemWidth: CGFloat = 72 // 64-point icon with 4 points on each side
+        let itemHeight = itemWidth + 20 // Extra space for the label
         let padding: CGFloat = 16
         let spacing: CGFloat = 12
         let searchHeight: CGFloat = searchText.isEmpty ? 0 : 32
@@ -350,7 +351,7 @@ public final class AppSwitcherPanel: NSPanel {
         }
 
         for (index, windowInfo) in windows.enumerated() {
-            let iconView = HorizontalWindowView(windowInfo: windowInfo, size: iconSize, index: index)
+            let iconView = HorizontalWindowView(windowInfo: windowInfo, size: itemWidth, index: index)
             windowViews.append(iconView)
             contentBox.contentView?.addSubview(iconView)
         }
@@ -362,15 +363,15 @@ public final class AppSwitcherPanel: NSPanel {
             view.frame = NSRect(
                 x: xOffset - horizontalBoxMargin,
                 y: yOffset,
-                width: iconSize,
-                height: iconSize + 20 // Extra space for label
+                width: itemWidth,
+                height: itemHeight
             )
-            xOffset += iconSize + spacing
+            xOffset += itemWidth + spacing
         }
 
         // Resize panel to fit
         let totalWidth = xOffset - spacing + padding
-        let totalHeight = iconSize + 20 + (padding * 2) + searchHeight
+        let totalHeight = itemHeight + (padding * 2) + searchHeight
         setContentSize(NSSize(width: totalWidth, height: totalHeight))
 
         // Update search container position
