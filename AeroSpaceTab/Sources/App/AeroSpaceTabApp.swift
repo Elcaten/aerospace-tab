@@ -93,13 +93,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hotkeyInterceptor = HotkeyInterceptor()
         }
 
-        let (events, continuation) = AsyncStream<HotkeyEvent>.makeStream()
+        let input = AppSwitcherController.HotkeyInput()
         do {
             try hotkeyInterceptor?.start { event in
-                continuation.yield(event)
+                // The event tap delivers events on the main run loop.
+                MainActor.assumeIsolated {
+                    input.yield(event)
+                }
             }
             hotkeyEventTask = Task { @MainActor [weak controller = appSwitcherController] in
-                await controller?.handleHotkeyEvents(events)
+                await controller?.handleHotkeyEvents(input)
             }
             statusBarController?.setEnabled(true)
             Logger.info("Hotkey interceptor started successfully", category: .hotkey)

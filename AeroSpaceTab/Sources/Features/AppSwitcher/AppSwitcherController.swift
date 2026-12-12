@@ -34,12 +34,59 @@ public final class AppSwitcherController {
         var isReady = false
     }
 
+    @MainActor
+    public final class HotkeyInput {
+        @MainActor
+        fileprivate final class Press {
+            let showAfter = ContinuousClock.now + .milliseconds(150)
+            var isHeld = true
+        }
+
+        fileprivate struct Entry: Sendable {
+            let event: HotkeyEvent
+            let press: Press?
+        }
+
+        fileprivate let events: AsyncStream<Entry>
+        private let continuation: AsyncStream<Entry>.Continuation
+        private var heldPress: Press?
+
+        public init() {
+            (events, continuation) = AsyncStream.makeStream()
+        }
+
+        /// Updates the key state before the switcher processes queued events.
+        public func yield(_ event: HotkeyEvent) {
+            switch event {
+            case .activate:
+                heldPress?.isHeld = false
+                let press = Press()
+                heldPress = press
+                continuation.yield(Entry(event: event, press: press))
+                return
+            case .modifierReleased, .escapePressed:
+                heldPress?.isHeld = false
+                heldPress = nil
+            default:
+                break
+            }
+            continuation.yield(Entry(event: event, press: nil))
+        }
+
+        func finish() {
+            continuation.finish()
+        }
+    }
+
     // MARK: - Properties
 
     private let aerospaceClient: AeroSpaceClientProtocol
     private let panel: AppSwitcherPanel
     private let windowOrderTracker: WindowOrderTracker
+    private let waitForPanel: @MainActor (ContinuousClock.Instant) async throws -> Void
+    private let showPanel: @MainActor (AppSwitcherPanel) -> Void
     private var session: Session?
+    private var panelShowTask: Task<Void, Never>?
 
     // MARK: - Initialization
 
@@ -47,13 +94,28 @@ public final class AppSwitcherController {
     /// - Parameters:
     ///   - aerospaceClient: Client for AeroSpace commands (defaults to the socket client)
     ///   - windowOrderTracker: Tracker for window focus order (defaults to shared instance)
-    public init(
+    public convenience init(
         aerospaceClient: AeroSpaceClientProtocol? = nil,
         windowOrderTracker: WindowOrderTracker? = nil
     ) {
-        self.aerospaceClient = aerospaceClient ?? AeroSpaceClient()
+        self.init(
+            aerospaceClient: aerospaceClient ?? AeroSpaceClient(),
+            windowOrderTracker: windowOrderTracker ?? WindowOrderTracker.shared,
+            waitForPanel: { try await ContinuousClock().sleep(until: $0, tolerance: .zero) }
+        )
+    }
+
+    init(
+        aerospaceClient: AeroSpaceClientProtocol,
+        windowOrderTracker: WindowOrderTracker,
+        waitForPanel: @escaping @MainActor (ContinuousClock.Instant) async throws -> Void,
+        showPanel: @escaping @MainActor (AppSwitcherPanel) -> Void = { $0.showPanel() }
+    ) {
+        self.aerospaceClient = aerospaceClient
         self.panel = AppSwitcherPanel()
-        self.windowOrderTracker = windowOrderTracker ?? WindowOrderTracker.shared
+        self.windowOrderTracker = windowOrderTracker
+        self.waitForPanel = waitForPanel
+        self.showPanel = showPanel
 
         Logger.debug("AppSwitcherController initialized", category: .switcher)
     }
@@ -61,19 +123,20 @@ public final class AppSwitcherController {
     // MARK: - Public API
 
     /// Handles events in order so a release can commit after the window list loads.
-    public func handleHotkeyEvents(_ events: AsyncStream<HotkeyEvent>) async {
-        for await event in events {
+    public func handleHotkeyEvents(_ input: HotkeyInput) async {
+        for await entry in input.events {
             guard !Task.isCancelled else { return }
-            await handleHotkeyEvent(event)
+            await handleHotkeyEvent(entry)
         }
     }
 
-    private func handleHotkeyEvent(_ event: HotkeyEvent) async {
+    private func handleHotkeyEvent(_ entry: HotkeyInput.Entry) async {
+        let event = entry.event
         Logger.debug("Hotkey event received: \(event)", category: .hotkey)
 
         switch event {
         case .activate(let scope, let backwards):
-            await activate(scope: scope, backwards: backwards)
+            await activate(scope: scope, backwards: backwards, press: entry.press)
         case .cycle(let backwards):
             if backwards {
                 selectPrevious()
@@ -95,6 +158,14 @@ public final class AppSwitcherController {
 
     /// Starts a switcher session with the specified scope.
     public func activate(scope: WorkspaceScope, backwards: Bool = false) async {
+        await activate(scope: scope, backwards: backwards, press: nil)
+    }
+
+    private func activate(
+        scope: WorkspaceScope,
+        backwards: Bool,
+        press: HotkeyInput.Press?
+    ) async {
         guard session == nil else { return }
 
         let newSession = Session()
@@ -127,13 +198,34 @@ public final class AppSwitcherController {
             } else {
                 panel.selectNext()
             }
-            panel.showPanel()
+            if let press {
+                queuePanelShow(for: newSession.id, press: press)
+            } else {
+                showPanel(panel)
+            }
         } catch {
             guard session?.id == newSession.id else { return }
             session = nil
             if !Task.isCancelled {
                 Logger.error("Failed to fetch windows", error: error, category: .switcher)
             }
+        }
+    }
+
+    private func queuePanelShow(for sessionID: UUID, press: HotkeyInput.Press) {
+        guard press.isHeld else { return }
+
+        panelShowTask = Task { [weak self, waitForPanel] in
+            do {
+                try await waitForPanel(press.showAfter)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, let self, self.session?.id == sessionID, press.isHeld else {
+                return
+            }
+            self.panelShowTask = nil
+            self.showPanel(self.panel)
         }
     }
 
@@ -168,8 +260,7 @@ public final class AppSwitcherController {
 
         // Capture selected window BEFORE hiding panel (hidePanel resets selection)
         let selectedWindow = panel.selectedWindow
-        panel.hidePanel()
-        session = nil
+        endSession()
 
         if let selectedWindow = selectedWindow {
             // Record this window as most recently used
@@ -195,6 +286,12 @@ public final class AppSwitcherController {
         }
 
         Logger.info("Cancelling app switcher", category: .switcher)
+        endSession()
+    }
+
+    private func endSession() {
+        panelShowTask?.cancel()
+        panelShowTask = nil
         panel.hidePanel()
         session = nil
     }

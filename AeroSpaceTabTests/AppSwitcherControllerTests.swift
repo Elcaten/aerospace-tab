@@ -57,6 +57,30 @@ final class MockAeroSpaceClient: AeroSpaceClientProtocol, @unchecked Sendable {
     }
 }
 
+@MainActor
+private final class PanelDelay {
+    let started = XCTestExpectation(description: "Panel delay started")
+    private(set) var deadline: ContinuousClock.Instant?
+    private let events: AsyncStream<Void>
+    private let continuation: AsyncStream<Void>.Continuation
+
+    init() {
+        (events, continuation) = AsyncStream.makeStream()
+    }
+
+    func wait(until deadline: ContinuousClock.Instant) async throws {
+        self.deadline = deadline
+        started.fulfill()
+        var iterator = events.makeAsyncIterator()
+        _ = await iterator.next()
+        try Task.checkCancellation()
+    }
+
+    func allowPanel() {
+        continuation.finish()
+    }
+}
+
 final class AppSwitcherControllerTests: XCTestCase {
 
     // MARK: - Helper
@@ -652,7 +676,7 @@ final class AppSwitcherControllerTests: XCTestCase {
 
     @MainActor
     func test_hotkeyEvents_commitAfterAReleaseDuringFetch() async {
-        let (events, input) = AsyncStream<HotkeyEvent>.makeStream()
+        let input = AppSwitcherController.HotkeyInput()
         let (started, signalStarted) = AsyncStream<Void>.makeStream()
         let (finishFetch, allowFetch) = AsyncStream<Void>.makeStream()
         let mockClient = MockAeroSpaceClient()
@@ -666,8 +690,13 @@ final class AppSwitcherControllerTests: XCTestCase {
             var pending = finishFetch.makeAsyncIterator()
             _ = await pending.next()
         }
-        let (sut, _, _) = makeSUT(client: mockClient)
-        let eventTask = Task { await sut.handleHotkeyEvents(events) }
+        let sut = AppSwitcherController(
+            aerospaceClient: mockClient,
+            windowOrderTracker: WindowOrderTracker(),
+            waitForPanel: { _ in XCTFail("The modifier was released before the list was ready") },
+            showPanel: { _ in XCTFail("A released shortcut must keep the panel hidden") }
+        )
+        let eventTask = Task { await sut.handleHotkeyEvents(input) }
 
         input.yield(.activate(scope: .allWorkspaces, backwards: true))
         var waitForStart = started.makeAsyncIterator()
@@ -685,7 +714,7 @@ final class AppSwitcherControllerTests: XCTestCase {
 
     @MainActor
     func test_hotkeyEvents_disableDuringFetchDiscardsQueuedRelease() async {
-        let (events, input) = AsyncStream<HotkeyEvent>.makeStream()
+        let input = AppSwitcherController.HotkeyInput()
         let (started, signalStarted) = AsyncStream<Void>.makeStream()
         let (finishFetch, allowFetch) = AsyncStream<Void>.makeStream()
         let mockClient = MockAeroSpaceClient()
@@ -698,7 +727,7 @@ final class AppSwitcherControllerTests: XCTestCase {
             _ = await pending.next()
         }
         let (sut, _, _) = makeSUT(client: mockClient)
-        let eventTask = Task { await sut.handleHotkeyEvents(events) }
+        let eventTask = Task { await sut.handleHotkeyEvents(input) }
 
         input.yield(.activate(scope: .allWorkspaces, backwards: false))
         var waitForStart = started.makeAsyncIterator()
@@ -712,6 +741,135 @@ final class AppSwitcherControllerTests: XCTestCase {
 
         XCTAssertEqual(mockClient.listWindowsCallCount, 1)
         XCTAssertEqual(mockClient.focusWindowCallCount, 0)
+        XCTAssertEqual(sut.currentState, .idle)
+    }
+
+    @MainActor
+    func test_hotkeyEvents_quickReleaseSwitchesWithPanelHiddenInBothScopes() async {
+        for scope in [WorkspaceScope.allWorkspaces, .currentWorkspace] {
+            let input = AppSwitcherController.HotkeyInput()
+            let delay = PanelDelay()
+            let mockClient = MockAeroSpaceClient()
+            let windows = [
+                WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil),
+                WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil)
+            ]
+            mockClient.listWindowsResult = .success(windows)
+            mockClient.listWindowsInWorkspaceResult = .success(windows)
+            let sut = AppSwitcherController(
+                aerospaceClient: mockClient,
+                windowOrderTracker: WindowOrderTracker(),
+                waitForPanel: delay.wait,
+                showPanel: { _ in XCTFail("A quick release must keep the panel hidden") }
+            )
+            let eventTask = Task { await sut.handleHotkeyEvents(input) }
+
+            input.yield(.activate(scope: scope, backwards: false))
+            let result = await XCTWaiter.fulfillment(of: [delay.started], timeout: 2)
+            XCTAssertEqual(result, .completed)
+            input.yield(.modifierReleased)
+            delay.allowPanel()
+            input.finish()
+            await eventTask.value
+
+            XCTAssertEqual(mockClient.focusWindowCallCount, 1)
+            XCTAssertEqual(mockClient.lastFocusedWindowId, 2)
+            XCTAssertEqual(sut.currentState, .idle)
+        }
+    }
+
+    @MainActor
+    func test_hotkeyEvents_numberSelectionUsesSearchDuringPanelDelay() async {
+        let input = AppSwitcherController.HotkeyInput()
+        let delay = PanelDelay()
+        let mockClient = MockAeroSpaceClient()
+        mockClient.listWindowsResult = .success([
+            WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil),
+            WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil)
+        ])
+        let sut = AppSwitcherController(
+            aerospaceClient: mockClient,
+            windowOrderTracker: WindowOrderTracker(),
+            waitForPanel: delay.wait,
+            showPanel: { _ in XCTFail("Search and number selection must respect the panel delay") }
+        )
+        let eventTask = Task { await sut.handleHotkeyEvents(input) }
+
+        input.yield(.activate(scope: .allWorkspaces, backwards: false))
+        let result = await XCTWaiter.fulfillment(of: [delay.started], timeout: 2)
+        XCTAssertEqual(result, .completed)
+        input.yield(.characterTyped("s"))
+        input.yield(.numberPressed(1))
+        input.finish()
+        await eventTask.value
+        delay.allowPanel()
+
+        XCTAssertEqual(mockClient.focusWindowCallCount, 1)
+        XCTAssertEqual(mockClient.lastFocusedWindowId, 1)
+        XCTAssertEqual(sut.currentState, .idle)
+    }
+
+    @MainActor
+    func test_hotkeyEvents_holdShowsOnlyTheCurrentPressAfterItsDelay() async {
+        let input = AppSwitcherController.HotkeyInput()
+        let firstDelay = PanelDelay()
+        let secondDelay = PanelDelay()
+        let shown = XCTestExpectation(description: "Panel shown")
+        shown.assertForOverFulfill = true
+        var delays = [firstDelay, secondDelay].makeIterator()
+        var shownWindowID: Int?
+        let mockClient = MockAeroSpaceClient()
+        mockClient.listWindowsResult = .success([
+            WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil),
+            WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil),
+            WindowInfo(windowId: 3, appName: "Zed", windowTitle: nil)
+        ])
+        let sut = AppSwitcherController(
+            aerospaceClient: mockClient,
+            windowOrderTracker: WindowOrderTracker(),
+            waitForPanel: { deadline in
+                guard let delay = delays.next() else {
+                    XCTFail("Unexpected panel delay")
+                    return
+                }
+                try await delay.wait(until: deadline)
+            },
+            showPanel: { panel in
+                shownWindowID = panel.selectedWindow?.windowId
+                shown.fulfill()
+            }
+        )
+        let eventTask = Task { await sut.handleHotkeyEvents(input) }
+
+        input.yield(.activate(scope: .allWorkspaces, backwards: false))
+        let firstResult = await XCTWaiter.fulfillment(of: [firstDelay.started], timeout: 2)
+        XCTAssertEqual(firstResult, .completed)
+        input.yield(.escapePressed)
+        let beforeActivation = ContinuousClock.now
+        input.yield(.activate(scope: .allWorkspaces, backwards: false))
+        let afterActivation = ContinuousClock.now
+        input.yield(.cycle(backwards: true))
+        firstDelay.allowPanel()
+
+        let secondResult = await XCTWaiter.fulfillment(of: [secondDelay.started], timeout: 2)
+        XCTAssertEqual(secondResult, .completed)
+        if let deadline = secondDelay.deadline {
+            XCTAssertGreaterThanOrEqual(deadline, beforeActivation + .milliseconds(150))
+            XCTAssertLessThanOrEqual(deadline, afterActivation + .milliseconds(150))
+        }
+        XCTAssertNil(shownWindowID)
+        secondDelay.allowPanel()
+        let shownResult = await XCTWaiter.fulfillment(of: [shown], timeout: 2)
+        XCTAssertEqual(shownResult, .completed)
+        XCTAssertEqual(shownWindowID, 1)
+        XCTAssertEqual(mockClient.focusWindowCallCount, 0)
+
+        input.yield(.modifierReleased)
+        input.finish()
+        await eventTask.value
+
+        XCTAssertEqual(mockClient.focusWindowCallCount, 1)
+        XCTAssertEqual(mockClient.lastFocusedWindowId, 1)
         XCTAssertEqual(sut.currentState, .idle)
     }
 }
