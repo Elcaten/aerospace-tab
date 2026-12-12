@@ -18,6 +18,7 @@ public final class AppSwitcherPanel: NSPanel {
 
     // MARK: - Properties
 
+    private let backgroundView = NSVisualEffectView()
     private let contentBox: NSBox
     private let listContentMargins: NSSize
     private let searchField: NSTextField
@@ -53,6 +54,7 @@ public final class AppSwitcherPanel: NSPanel {
         let box = NSBox()
         box.boxType = .custom
         box.borderWidth = 0
+        box.cornerRadius = HorizontalLayout.panelCornerRadius
         contentBox = box
         listContentMargins = box.contentViewMargins
         searchField = NSTextField()
@@ -67,6 +69,7 @@ public final class AppSwitcherPanel: NSPanel {
 
         setupPanel()
         setupContentBox()
+        updateBackgroundMask()
         setupSearchField()
         setupSelectedTitleLabel()
     }
@@ -204,23 +207,38 @@ public final class AppSwitcherPanel: NSPanel {
         hasShadow = true
         hidesOnDeactivate = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+
+        backgroundView.material = .hudWindow
+        backgroundView.blendingMode = .behindWindow
+        backgroundView.state = .active
+        contentView = backgroundView
     }
 
     private func setupContentBox() {
-        contentBox.fillColor = NSColor(name: nil) { _ in
-            NSColor.windowBackgroundColor.withAlphaComponent(0.95)
-        }
+        contentBox.fillColor = .clear
         contentBox.translatesAutoresizingMaskIntoConstraints = false
+        backgroundView.addSubview(contentBox)
 
-        contentView?.addSubview(contentBox)
+        NSLayoutConstraint.activate([
+            contentBox.leadingAnchor.constraint(equalTo: backgroundView.leadingAnchor),
+            contentBox.trailingAnchor.constraint(equalTo: backgroundView.trailingAnchor),
+            contentBox.topAnchor.constraint(equalTo: backgroundView.topAnchor),
+            contentBox.bottomAnchor.constraint(equalTo: backgroundView.bottomAnchor),
+        ])
+    }
 
-        if let contentView = contentView {
-            NSLayoutConstraint.activate([
-                contentBox.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-                contentBox.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-                contentBox.topAnchor.constraint(equalTo: contentView.topAnchor),
-                contentBox.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
-            ])
+    private func updateBackgroundMask() {
+        let size = backgroundView.bounds.size
+        guard size.width > 0, size.height > 0 else {
+            backgroundView.maskImage = nil
+            return
+        }
+
+        let radius = min(contentBox.cornerRadius, min(size.width, size.height) / 2)
+        backgroundView.maskImage = NSImage(size: size, flipped: false) { bounds in
+            NSColor.white.setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+            return true
         }
     }
 
@@ -301,6 +319,7 @@ public final class AppSwitcherPanel: NSPanel {
             return frame
         }
         rebuildWindowViews(availableWidth: screenFrame?.width)
+        updateBackgroundMask()
         updateSelection()
         searchContainer.isHidden = searchText.isEmpty
         if let screenFrame {

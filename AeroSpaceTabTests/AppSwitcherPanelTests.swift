@@ -10,6 +10,35 @@ final class AppSwitcherPanelTests: XCTestCase {
     private var slotWidth: CGFloat { iconSize + 2 * HorizontalLayout.highlightPadding }
 
     @MainActor
+    func testBackgroundMaskFollowsBothLayoutsAndSearchResizes() throws {
+        let panel = AppSwitcherPanel(screenVisibleFrame: { nil })
+        let background = try XCTUnwrap(panel.contentView as? NSVisualEffectView)
+        let contentBox = try XCTUnwrap(background.subviews.first as? NSBox)
+        let windows = [
+            WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil),
+            WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil)
+        ]
+
+        XCTAssertEqual(background.material, .hudWindow)
+        XCTAssertEqual(background.blendingMode, .behindWindow)
+        XCTAssertEqual(background.state, .active)
+        XCTAssertEqual(contentBox.fillColor, .clear)
+
+        for style in RenderStyle.allCases {
+            panel.setWindows(windows, renderStyle: style)
+            let originalSize = panel.frame.size
+            XCTAssertEqual(background.maskImage?.size, originalSize)
+
+            panel.filterWindows(with: "no match")
+            XCTAssertNotEqual(panel.frame.size, originalSize)
+            XCTAssertEqual(background.maskImage?.size, panel.frame.size)
+
+            panel.clearSearch()
+            XCTAssertEqual(background.maskImage?.size, originalSize)
+        }
+    }
+
+    @MainActor
     func testHorizontalPanelUsesIconRelativeDimensions() throws {
         let panel = AppSwitcherPanel(screenVisibleFrame: { nil })
         let windows = (1...4).map { WindowInfo(windowId: $0, appName: "App \($0)", windowTitle: nil) }
