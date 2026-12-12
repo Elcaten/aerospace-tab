@@ -117,6 +117,30 @@ final class AppSwitcherControllerTests: XCTestCase {
     }
 
     @MainActor
+    func test_activate_inAllWorkspacesQueriesWindowsOnce() async {
+        let settings = Settings.shared
+        let previousScope = settings.workspaceScope
+        settings.workspaceScope = .allWorkspaces
+        defer { settings.workspaceScope = previousScope }
+
+        let mockClient = MockAeroSpaceClient()
+        mockClient.listWindowsResult = .success([
+            WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil, workspace: "1"),
+            WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil, workspace: "Work")
+        ])
+        let (sut, _, _) = makeSUT(client: mockClient)
+        defer { sut.cancel() }
+
+        await sut.activate()
+
+        XCTAssertEqual(sut.currentState, .active)
+        XCTAssertEqual(mockClient.listWindowsCallCount, 1)
+        XCTAssertEqual(mockClient.listAllWorkspacesCallCount, 0)
+        XCTAssertEqual(mockClient.listWindowsInWorkspaceCallCount, 0)
+        XCTAssertEqual(mockClient.getFocusedWorkspaceCallCount, 0)
+    }
+
+    @MainActor
     func test_activate_changesStateToActive() async {
         let mockClient = MockAeroSpaceClient()
         let window = WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)

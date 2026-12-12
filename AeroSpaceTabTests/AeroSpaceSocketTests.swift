@@ -5,12 +5,25 @@ import XCTest
 
 @MainActor
 final class AeroSpaceSocketTests: XCTestCase {
+    private let listAllWindows = [
+        "list-windows", "--all", "--json",
+        "--format", "%{window-id} %{app-name} %{window-title} %{workspace}"
+    ]
+
     func testCommandsUseSeparateConnectionsAndDecodeReplies() async throws {
-        let windowJSON = #"[{"window-id":42,"app-name":"Editor","window-title":"Café"}]"#
-        let windows = [WindowInfo(windowId: 42, appName: "Editor", windowTitle: "Café")]
+        let windowJSON = """
+        [
+          {"window-id":42,"app-name":"Editor","window-title":"Café","workspace":"Café and work"},
+          {"window-id":43,"app-name":"Terminal","window-title":null,"workspace":"1"}
+        ]
+        """
+        let windows = [
+            WindowInfo(windowId: 42, appName: "Editor", windowTitle: "Café", workspace: "Café and work"),
+            WindowInfo(windowId: 43, appName: "Terminal", windowTitle: nil, workspace: "1")
+        ]
         let workspace = "Café and work"
         let exchanges: [SocketServer.Exchange] = [
-            .init(["list-windows", "--all", "--json"], .answer(stdout: windowJSON, fragmented: true)),
+            .init(listAllWindows, .answer(stdout: windowJSON, fragmented: true)),
             .init(["list-windows", "--workspace", workspace, "--json"], .answer(stdout: "[]")),
             .init(["list-workspaces", "--focused"], .answer(stdout: " \(workspace)\n")),
             .init(["focus", "--window-id", "42"], .answer()),
@@ -55,11 +68,10 @@ final class AeroSpaceSocketTests: XCTestCase {
     }
 
     func testInvalidRepliesAndEarlyDisconnect() async throws {
-        let command = ["list-windows", "--all", "--json"]
         try await withServer([
-            .init(command, .invalidJSON),
-            .init(command, .oversized),
-            .init(command, .truncated)
+            .init(listAllWindows, .invalidJSON),
+            .init(listAllWindows, .oversized),
+            .init(listAllWindows, .truncated)
         ]) { client in
             let invalidJSON = await clientError { _ = try await client.listWindows() }
             guard case .parseError(let message) = invalidJSON else {

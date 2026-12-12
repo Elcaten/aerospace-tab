@@ -58,10 +58,13 @@ public final class AeroSpaceClient: AeroSpaceClientProtocol, Sendable {
 
     // MARK: - Public API
 
-    /// Lists all windows across all workspaces
+    /// Lists all windows with their workspace names.
     public func listWindows() async throws -> [WindowInfo] {
         Logger.debug("Listing all windows", category: .aerospace)
-        let output = try await runCommand(["list-windows", "--all", "--json"])
+        let output = try await runCommand([
+            "list-windows", "--all", "--json",
+            "--format", "%{window-id} %{app-name} %{window-title} %{workspace}"
+        ])
         let windows = try parseWindowsJSON(output)
         Logger.debug("Found \(windows.count) windows", category: .aerospace)
         return windows

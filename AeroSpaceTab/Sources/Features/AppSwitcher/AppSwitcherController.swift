@@ -324,23 +324,13 @@ public final class AppSwitcherController {
     private func fetchWindowsFromAllWorkspaces() async throws -> [WindowInfo] {
         Logger.debug("Fetching windows from all workspaces", category: .switcher)
 
-        let workspaces = try await aerospaceClient.listAllWorkspaces()
-        var allWindows: [WindowInfo] = []
-
-        for workspace in workspaces {
-            var windows = try await aerospaceClient.listWindowsInWorkspace(workspace)
-            // Tag each window with its workspace
-            for i in windows.indices {
-                windows[i].workspace = workspace
-            }
-            allWindows.append(contentsOf: windows)
-        }
+        let allWindows = try await aerospaceClient.listWindows()
 
         // Prune stale windows from tracker
         let activeIds = Set(allWindows.map { $0.windowId })
         windowOrderTracker.pruneStaleWindows(activeWindowIds: activeIds)
 
-        Logger.debug("Fetched \(allWindows.count) windows from \(workspaces.count) workspaces", category: .switcher)
+        Logger.debug("Fetched \(allWindows.count) windows across all workspaces", category: .switcher)
         return allWindows
     }
 
