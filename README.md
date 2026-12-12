@@ -12,17 +12,17 @@
 
 ---
 
-AeroSpace Tab replaces macOS's default Cmd+Tab app switcher with a workspace-aware alternative that integrates seamlessly with [AeroSpace](https://github.com/nikitabobko/AeroSpace) window manager. Switch only between windows in your current workspace, not across your entire system.
+AeroSpace Tab switches between windows in the [AeroSpace](https://github.com/nikitabobko/AeroSpace) window manager. Use one shortcut for all workspaces and another for the current workspace.
 
 ## Features
 
-- 🖥️ **Workspace-Aware** — Only shows windows in your current AeroSpace workspace
+- 🖥️ **Workspace-Aware** — Shows all AeroSpace windows or only those in the current workspace
 - 🔄 **Window-Level Switching** — Switch between individual windows, not just apps
 - 📋 **Two View Modes** — Horizontal (icons) or List (detailed) layout
 - 🕐 **Smart Sorting** — Sort by last used or alphabetically
 - ⚡ **Native Performance** — Built with Swift and AppKit for a native macOS experience
 - 🎨 **Native UI** — Follows macOS Human Interface Guidelines
-- ⌨️ **Familiar Controls** — Cmd+Tab, Cmd+Shift+Tab, Escape to cancel
+- ⌨️ **Familiar Controls** — Tab to cycle, Shift+Tab to cycle in reverse, and Escape to cancel
 
 ## Screenshots
 
@@ -62,7 +62,7 @@ The executable will be at `.build/release/AeroSpaceTab`.
 
 ### 1. Grant Accessibility Permissions
 
-AeroSpace Tab needs Accessibility permissions to intercept Cmd+Tab:
+AeroSpace Tab needs Accessibility permission for its window switching shortcuts.
 
 1. Open **System Settings** → **Privacy & Security** → **Accessibility**
 2. Click the **+** button
@@ -88,14 +88,12 @@ open --stdout $(tty) --stderr $(tty) AeroSpaceTab.app
 
 ## Usage
 
-| Shortcut | Action |
-|----------|--------|
-| `Cmd+Tab` | Open switcher, select next window |
-| `Cmd+Shift+Tab` | Open switcher, select previous window |
-| `Tab` (while Cmd held) | Move to next window |
-| `Shift+Tab` (while Cmd held) | Move to previous window |
-| `Escape` | Cancel and close switcher |
-| Release `Cmd` | Switch to selected window |
+| Default shortcut | Windows shown |
+|------------------|---------------|
+| `Command+Tab` | All AeroSpace workspaces |
+| `Option+Tab` | The current AeroSpace workspace |
+
+Keep the shortcut modifier down and press Tab to select the next window. Add Shift to select the previous window. Release the shortcut modifier to switch to the selected window, or press Escape to cancel.
 
 ## Configuration
 
@@ -111,6 +109,10 @@ Turn the workspace-aware switcher on or off.
 ### Sort Order
 - **Last Used** — Most recently focused windows first (default)
 - **Alphabetical** — Sorted by app name, then window title
+
+### Switch All Windows Hotkey and Switch Workspace Windows Hotkey
+
+Choose Command, Option, or Control for each shortcut. If you select the modifier used by the other shortcut, the two modifiers swap.
 
 ## Architecture
 
@@ -132,13 +134,13 @@ AeroSpaceTab/
 
 ### How It Works
 
-1. **Hotkey Interception**: Uses a CGEvent tap to intercept Cmd+Tab before macOS handles it
+1. **Hotkey Interception**. Uses a CGEvent tap to handle the configured window switching shortcuts.
 2. **AeroSpace Integration**. Sends workspace and window queries to AeroSpace over a Unix socket.
 3. **Window Focusing**: Uses AeroSpace's `focus` command to switch windows
 
 ### Why Accessibility Permissions?
 
-macOS requires Accessibility permissions for any app that monitors global keyboard events. This is a security feature to prevent keyloggers. AeroSpace Tab only listens for Cmd+Tab combinations and does not log or transmit any keystrokes.
+macOS requires Accessibility permissions for any app that monitors global keyboard events. This is a security feature to prevent keyloggers. AeroSpace Tab uses keyboard events for its shortcuts and for input while the switcher is open.
 
 ### AeroSpace Socket
 
@@ -189,9 +191,9 @@ The tests cover the following.
 
 1. Start `AeroSpace.app` under the same macOS user account as AeroSpace Tab.
 2. Check that you have AeroSpace 0.21.0-Beta or later.
-3. Try Cmd+Tab again. If the error continues, open Console and filter for `com.aerospacelab.AeroSpaceTab`.
+3. Try a window switching shortcut again. If the error continues, open Console and filter for `com.aerospacelab.AeroSpaceTab`.
 
-### Cmd+Tab not intercepted
+### Window switching shortcut has no effect
 
 1. Check that the app is enabled (menu bar icon should not be dimmed)
 2. Verify Accessibility permissions are granted

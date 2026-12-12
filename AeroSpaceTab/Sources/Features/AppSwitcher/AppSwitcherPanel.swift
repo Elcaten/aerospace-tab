@@ -197,7 +197,9 @@ public final class AppSwitcherPanel: NSPanel {
 
     private func setupContentBox() {
         contentBox.boxType = .custom
-        contentBox.fillColor = NSColor.windowBackgroundColor.withAlphaComponent(0.95)
+        contentBox.fillColor = NSColor(name: nil) { _ in
+            NSColor.windowBackgroundColor.withAlphaComponent(0.95)
+        }
         contentBox.cornerRadius = 12
         contentBox.borderWidth = 0
         contentBox.translatesAutoresizingMaskIntoConstraints = false
@@ -497,6 +499,20 @@ public final class AppSwitcherPanel: NSPanel {
     }
 }
 
+@MainActor
+private func makeSelectionBox(cornerRadius: CGFloat) -> NSBox {
+    let box = NSBox()
+    box.boxType = .custom
+    box.fillColor = NSColor(name: nil) { appearance in
+        let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        return NSColor.black.withAlphaComponent(isDark ? 0.65 : 0.15)
+    }
+    box.cornerRadius = cornerRadius
+    box.borderWidth = 0
+    box.isHidden = true
+    return box
+}
+
 // MARK: - HorizontalWindowView
 
 /// A view displaying a single window icon with label (for horizontal layout)
@@ -524,7 +540,7 @@ private final class HorizontalWindowView: NSView {
         self.label = NSTextField(labelWithString: "")
         self.numberBadge = NSTextField(labelWithString: "")
         self.workspaceBadge = NSTextField(labelWithString: "")
-        self.selectionBox = NSBox()
+        self.selectionBox = makeSelectionBox(cornerRadius: 8)
 
         super.init(frame: .zero)
 
@@ -537,13 +553,6 @@ private final class HorizontalWindowView: NSView {
     }
 
     private func setupViews(size: CGFloat) {
-        // Selection background
-        selectionBox.boxType = .custom
-        selectionBox.fillColor = NSColor.selectedContentBackgroundColor.withAlphaComponent(0.3)
-        selectionBox.cornerRadius = 8
-        selectionBox.borderWidth = 2
-        selectionBox.borderColor = NSColor.selectedContentBackgroundColor
-        selectionBox.isHidden = true
         addSubview(selectionBox)
 
         // App icon
@@ -608,14 +617,13 @@ private final class HorizontalWindowView: NSView {
         let iconSize = bounds.width - 8
         let labelHeight: CGFloat = 16
 
-        selectionBox.frame = bounds.insetBy(dx: -4, dy: -4)
-
         imageView.frame = NSRect(
             x: (bounds.width - iconSize) / 2,
             y: labelHeight + 4,
             width: iconSize,
             height: iconSize
         )
+        selectionBox.frame = imageView.frame.insetBy(dx: -4, dy: -4)
 
         // Number badge in top-right corner
         if index < 9 {
@@ -664,7 +672,7 @@ private final class ListWindowRowView: NSView {
 
     var isSelected: Bool = false {
         didSet {
-            updateSelectionAppearance()
+            selectionBox.isHidden = !isSelected
         }
     }
 
@@ -676,7 +684,7 @@ private final class ListWindowRowView: NSView {
         self.windowTitleLabel = NSTextField(labelWithString: "")
         self.numberBadge = NSTextField(labelWithString: "")
         self.workspaceBadge = NSTextField(labelWithString: "")
-        self.selectionBox = NSBox()
+        self.selectionBox = makeSelectionBox(cornerRadius: 6)
 
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: height))
 
@@ -689,12 +697,6 @@ private final class ListWindowRowView: NSView {
     }
 
     private func setupViews() {
-        // Selection background
-        selectionBox.boxType = .custom
-        selectionBox.fillColor = NSColor.selectedContentBackgroundColor.withAlphaComponent(0.3)
-        selectionBox.cornerRadius = 6
-        selectionBox.borderWidth = 0
-        selectionBox.isHidden = true
         addSubview(selectionBox)
 
         // App icon
@@ -753,17 +755,6 @@ private final class ListWindowRowView: NSView {
             return app.icon
         }
         return nil
-    }
-
-    private func updateSelectionAppearance() {
-        selectionBox.isHidden = !isSelected
-        appNameLabel.textColor = isSelected ? .white : .labelColor
-        windowTitleLabel.textColor = isSelected ? NSColor.white.withAlphaComponent(0.8) : .secondaryLabelColor
-        numberBadge.textColor = isSelected ? NSColor.white.withAlphaComponent(0.7) : .secondaryLabelColor
-
-        if isSelected {
-            selectionBox.fillColor = NSColor.selectedContentBackgroundColor
-        }
     }
 
     override func layout() {

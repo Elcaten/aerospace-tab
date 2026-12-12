@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Properties
 
     private var hotkeyInterceptor: HotkeyInterceptor?
+    private var hotkeyEventTask: Task<Void, Never>?
     private var statusBarController: StatusBarController?
     private var appSwitcherController: AppSwitcherController?
 
@@ -44,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         Logger.info("AeroSpace Tab terminating", category: .general)
 
-        hotkeyInterceptor?.stop()
+        stopHandlingHotkeys()
         statusBarController?.teardown()
     }
 
@@ -92,85 +93,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hotkeyInterceptor = HotkeyInterceptor()
         }
 
+        let (events, continuation) = AsyncStream<HotkeyEvent>.makeStream()
         do {
-            try hotkeyInterceptor?.start { [weak self] event in
-                self?.handleHotkeyEvent(event)
+            try hotkeyInterceptor?.start { event in
+                continuation.yield(event)
+            }
+            hotkeyEventTask = Task { @MainActor [weak controller = appSwitcherController] in
+                await controller?.handleHotkeyEvents(events)
             }
             statusBarController?.setEnabled(true)
             Logger.info("Hotkey interceptor started successfully", category: .hotkey)
         } catch HotkeyInterceptorError.accessibilityPermissionDenied {
+            stopHandlingHotkeys()
             Logger.error("Accessibility permission denied - cannot intercept hotkeys", category: .hotkey)
             statusBarController?.setEnabled(false)
             showAccessibilityPermissionAlert()
         } catch {
+            stopHandlingHotkeys()
             Logger.error("Failed to start hotkey interceptor", error: error, category: .hotkey)
             statusBarController?.setEnabled(false)
         }
     }
 
     private func stopInterceptor() {
-        hotkeyInterceptor?.stop()
+        stopHandlingHotkeys()
         statusBarController?.setEnabled(false)
         Logger.info("Hotkey interceptor stopped", category: .hotkey)
     }
 
-    // MARK: - Hotkey Event Handling
-
-    private func handleHotkeyEvent(_ event: HotkeyEvent) {
-        guard let controller = appSwitcherController else {
-            Logger.warning("App switcher controller not available", category: .switcher)
-            return
-        }
-
-        Logger.debug("Hotkey event received: \(event)", category: .hotkey)
-
-        Task { @MainActor in
-            switch event {
-            case .tabPressed:
-                await controller.activate()
-                hotkeyInterceptor?.isSwitcherActive = true
-
-            case .shiftTabPressed:
-                if controller.currentState == .active {
-                    controller.selectPrevious()
-                } else {
-                    await controller.activate()
-                    hotkeyInterceptor?.isSwitcherActive = true
-                    controller.selectPrevious()
-                    controller.selectPrevious() // Go to last item
-                }
-
-            case .commandReleased:
-                await controller.commit()
-                hotkeyInterceptor?.isSwitcherActive = false
-
-            case .escapePressed:
-                controller.cancel()
-                hotkeyInterceptor?.isSwitcherActive = false
-
-            // Type-to-search
-            case .characterTyped(let character):
-                controller.handleCharacterInput(character)
-
-            case .backspacePressed:
-                controller.handleBackspace()
-
-            // Number shortcuts (1-9)
-            case .numberPressed(let number):
-                await controller.selectAndCommit(index: number - 1)
-                hotkeyInterceptor?.isSwitcherActive = false
-
-            // Quick actions
-            case .closeWindow:
-                await controller.closeSelectedWindow()
-
-            case .hideWindow:
-                await controller.hideSelectedWindow()
-
-            case .quitApp:
-                await controller.quitSelectedApp()
-            }
-        }
+    private func stopHandlingHotkeys() {
+        hotkeyInterceptor?.stop()
+        hotkeyEventTask?.cancel()
+        hotkeyEventTask = nil
+        appSwitcherController?.cancel()
     }
 
     // MARK: - User Alerts
@@ -179,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.messageText = "Accessibility Permission Required"
         alert.informativeText = """
-            AeroSpace Tab needs Accessibility permission to intercept Cmd+Tab.
+            AeroSpace Tab needs Accessibility permission to use the window switching shortcuts.
 
             Please grant permission in:
             System Settings → Privacy & Security → Accessibility

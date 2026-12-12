@@ -1,18 +1,27 @@
 import XCTest
+import Carbon.HIToolbox
 @testable import AeroSpaceTabCore
 
 final class HotkeyInterceptorTests: XCTestCase {
 
     var sut: HotkeyInterceptor!
+    var settings: Settings!
 
     override func setUp() {
         super.setUp()
-        sut = HotkeyInterceptor()
+        let suite = "com.aerospacelab.aerospaceTab.hotkeyTests"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        settings = Settings(defaults: defaults)
+        sut = HotkeyInterceptor(settings: settings)
     }
 
     override func tearDown() {
         sut.stop()
         sut = nil
+        UserDefaults(suiteName: "com.aerospacelab.aerospaceTab.hotkeyTests")?
+            .removePersistentDomain(forName: "com.aerospacelab.aerospaceTab.hotkeyTests")
+        settings = nil
         super.tearDown()
     }
 
@@ -142,28 +151,78 @@ final class HotkeyInterceptorTests: XCTestCase {
         XCTAssertFalse(handlerCalled) // Handler shouldn't be called just by starting
     }
 
-    // MARK: - HotkeyEvent Tests
+    // MARK: - Shortcut Routing Tests
 
-    func test_hotkeyEvent_tabPressed_isEquatable() {
-        XCTAssertEqual(HotkeyEvent.tabPressed, HotkeyEvent.tabPressed)
+    func test_defaultShortcutsActivateDifferentScopesAndCommitOnTheirOwnRelease() {
+        var events: [HotkeyEvent] = []
+        let handle: HotkeyInterceptor.HotkeyHandler = { events.append($0) }
+
+        XCTAssertTrue(sut.handleKeyDown(keyCode: Int64(kVK_Tab), flags: .maskCommand, handler: handle))
+        sut.handleFlagsChanged(flags: [.maskCommand, .maskAlternate], handler: handle)
+        sut.handleFlagsChanged(flags: .maskAlternate, handler: handle)
+
+        XCTAssertTrue(sut.handleKeyDown(keyCode: Int64(kVK_Tab), flags: [.maskAlternate, .maskShift], handler: handle))
+        sut.handleFlagsChanged(flags: .maskAlternate, handler: handle)
+        sut.handleFlagsChanged(flags: .maskShift, handler: handle)
+
+        XCTAssertEqual(events, [
+            .activate(scope: .allWorkspaces, backwards: false), .modifierReleased,
+            .activate(scope: .currentWorkspace, backwards: true), .modifierReleased
+        ])
     }
 
-    func test_hotkeyEvent_shiftTabPressed_isEquatable() {
-        XCTAssertEqual(HotkeyEvent.shiftTabPressed, HotkeyEvent.shiftTabPressed)
+    func test_overlappingModifiersDoNotActivateOrCycle() {
+        var events: [HotkeyEvent] = []
+        let handle: HotkeyInterceptor.HotkeyHandler = { events.append($0) }
+        let tab = Int64(kVK_Tab)
+        let both: CGEventFlags = [.maskCommand, .maskAlternate]
+
+        XCTAssertFalse(sut.handleKeyDown(keyCode: tab, flags: both, handler: handle))
+        XCTAssertTrue(sut.handleKeyDown(keyCode: tab, flags: .maskCommand, handler: handle))
+        XCTAssertTrue(sut.handleKeyDown(keyCode: tab, flags: both, handler: handle))
+        sut.handleFlagsChanged(flags: .maskCommand, handler: handle)
+        XCTAssertTrue(sut.handleKeyDown(keyCode: tab, flags: [.maskCommand, .maskShift], handler: handle))
+        sut.handleFlagsChanged(flags: [], handler: handle)
+
+        XCTAssertEqual(events, [
+            .activate(scope: .allWorkspaces, backwards: false),
+            .cycle(backwards: true),
+            .modifierReleased
+        ])
     }
 
-    func test_hotkeyEvent_commandReleased_isEquatable() {
-        XCTAssertEqual(HotkeyEvent.commandReleased, HotkeyEvent.commandReleased)
+    func test_bindingChangesApplyToTheNextGesture() {
+        var events: [HotkeyEvent] = []
+        let handle: HotkeyInterceptor.HotkeyHandler = { events.append($0) }
+        let tab = Int64(kVK_Tab)
+
+        settings.setHotkeyModifier(.control, for: .currentWorkspace)
+        XCTAssertTrue(sut.handleKeyDown(keyCode: tab, flags: .maskControl, handler: handle))
+
+        settings.setHotkeyModifier(.control, for: .allWorkspaces)
+        XCTAssertTrue(sut.handleKeyDown(keyCode: tab, flags: .maskControl, handler: handle))
+        sut.handleFlagsChanged(flags: [], handler: handle)
+        XCTAssertTrue(sut.handleKeyDown(keyCode: tab, flags: .maskControl, handler: handle))
+        sut.handleFlagsChanged(flags: [], handler: handle)
+
+        XCTAssertEqual(events, [
+            .activate(scope: .currentWorkspace, backwards: false),
+            .cycle(backwards: false),
+            .modifierReleased,
+            .activate(scope: .allWorkspaces, backwards: false),
+            .modifierReleased
+        ])
     }
 
-    func test_hotkeyEvent_escapePressed_isEquatable() {
-        XCTAssertEqual(HotkeyEvent.escapePressed, HotkeyEvent.escapePressed)
-    }
+    func test_escapeClearsGestureBeforeModifierRelease() {
+        var events: [HotkeyEvent] = []
+        let handle: HotkeyInterceptor.HotkeyHandler = { events.append($0) }
 
-    func test_hotkeyEvent_differentEvents_areNotEqual() {
-        XCTAssertNotEqual(HotkeyEvent.tabPressed, HotkeyEvent.shiftTabPressed)
-        XCTAssertNotEqual(HotkeyEvent.tabPressed, HotkeyEvent.commandReleased)
-        XCTAssertNotEqual(HotkeyEvent.tabPressed, HotkeyEvent.escapePressed)
+        XCTAssertTrue(sut.handleKeyDown(keyCode: Int64(kVK_Tab), flags: .maskAlternate, handler: handle))
+        XCTAssertTrue(sut.handleKeyDown(keyCode: Int64(kVK_Escape), flags: .maskAlternate, handler: handle))
+        sut.handleFlagsChanged(flags: [], handler: handle)
+
+        XCTAssertEqual(events, [.activate(scope: .currentWorkspace, backwards: false), .escapePressed])
     }
 
     // MARK: - New HotkeyEvent Tests
@@ -196,18 +255,6 @@ final class HotkeyInterceptorTests: XCTestCase {
 
     // MARK: - HotkeyEvent Description Tests
 
-    func test_hotkeyEvent_tabPressed_description() {
-        XCTAssertEqual(HotkeyEvent.tabPressed.description, "Cmd+Tab")
-    }
-
-    func test_hotkeyEvent_shiftTabPressed_description() {
-        XCTAssertEqual(HotkeyEvent.shiftTabPressed.description, "Cmd+Shift+Tab")
-    }
-
-    func test_hotkeyEvent_commandReleased_description() {
-        XCTAssertEqual(HotkeyEvent.commandReleased.description, "Cmd Released")
-    }
-
     func test_hotkeyEvent_escapePressed_description() {
         XCTAssertEqual(HotkeyEvent.escapePressed.description, "Escape")
     }
@@ -236,19 +283,4 @@ final class HotkeyInterceptorTests: XCTestCase {
         XCTAssertEqual(HotkeyEvent.quitApp.description, "Q (Quit)")
     }
 
-    // MARK: - isSwitcherActive Tests
-
-    func test_isSwitcherActive_defaultsToFalse() {
-        let interceptor = HotkeyInterceptor()
-        XCTAssertFalse(interceptor.isSwitcherActive)
-    }
-
-    func test_isSwitcherActive_canBeSet() {
-        let interceptor = HotkeyInterceptor()
-        interceptor.isSwitcherActive = true
-        XCTAssertTrue(interceptor.isSwitcherActive)
-
-        interceptor.isSwitcherActive = false
-        XCTAssertFalse(interceptor.isSwitcherActive)
-    }
 }

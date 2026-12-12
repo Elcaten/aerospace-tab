@@ -74,7 +74,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << EOF
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2024 AeroSpace Tab Contributors. MIT License.</string>
     <key>NSAccessibilityUsageDescription</key>
-    <string>AeroSpace Tab needs Accessibility access to intercept Cmd+Tab and provide workspace-aware window switching.</string>
+    <string>AeroSpace Tab needs Accessibility access to use the window switching shortcuts.</string>
     <key>NSAppleEventsUsageDescription</key>
     <string>AeroSpace Tab needs to send Apple Events to control window focus.</string>
 </dict>

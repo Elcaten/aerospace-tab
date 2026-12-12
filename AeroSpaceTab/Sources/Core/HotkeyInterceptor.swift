@@ -25,9 +25,9 @@ public enum HotkeyInterceptorError: Error, Equatable, LocalizedError {
 
 /// Events that can occur during app switching
 public enum HotkeyEvent: Equatable, Sendable, CustomStringConvertible {
-    case tabPressed              // Cmd+Tab pressed
-    case shiftTabPressed         // Cmd+Shift+Tab pressed
-    case commandReleased         // Cmd key released (commit selection)
+    case activate(scope: WorkspaceScope, backwards: Bool)
+    case cycle(backwards: Bool)
+    case modifierReleased
     case escapePressed           // Escape pressed (cancel)
 
     // Type-to-search events
@@ -44,12 +44,12 @@ public enum HotkeyEvent: Equatable, Sendable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .tabPressed:
-            return "Cmd+Tab"
-        case .shiftTabPressed:
-            return "Cmd+Shift+Tab"
-        case .commandReleased:
-            return "Cmd Released"
+        case .activate(let scope, let backwards):
+            return "Activate \(scope.displayName) (backwards: \(backwards))"
+        case .cycle(let backwards):
+            return backwards ? "Previous Window" : "Next Window"
+        case .modifierReleased:
+            return "Shortcut Modifier Released"
         case .escapePressed:
             return "Escape"
         case .characterTyped(let char):
@@ -70,7 +70,7 @@ public enum HotkeyEvent: Equatable, Sendable, CustomStringConvertible {
 
 // MARK: - Hotkey Interceptor
 
-/// Intercepts global hotkeys (Cmd+Tab) by installing a CGEvent tap.
+/// Intercepts global window switching shortcuts by installing a CGEvent tap.
 /// Requires Accessibility permissions to function.
 public final class HotkeyInterceptor {
 
@@ -83,14 +83,14 @@ public final class HotkeyInterceptor {
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var hotkeyHandler: HotkeyHandler?
-    private var isCommandHeld: Bool = false
-
-    /// Whether the switcher is currently active (affects which keys we intercept)
-    public var isSwitcherActive: Bool = false
+    private let settings: Settings
+    private var activeModifier: CGEventFlags?
 
     // MARK: - Initialization
 
-    public init() {}
+    public init(settings: Settings = .shared) {
+        self.settings = settings
+    }
 
     deinit {
         stop()
@@ -98,7 +98,7 @@ public final class HotkeyInterceptor {
 
     // MARK: - Public API
 
-    /// Starts intercepting Cmd+Tab hotkey events.
+    /// Starts intercepting window switching shortcuts.
     /// - Parameter handler: Closure called with hotkey events
     /// - Throws: `HotkeyInterceptorError` if setup fails
     public func start(handler: HotkeyHandler? = nil) throws {
@@ -129,7 +129,7 @@ public final class HotkeyInterceptor {
         }
 
         hotkeyHandler = nil
-        isCommandHeld = false
+        activeModifier = nil
 
         Logger.debug("Hotkey interceptor stopped and cleaned up", category: .hotkey)
     }
@@ -194,6 +194,10 @@ public final class HotkeyInterceptor {
         // Handle tap disabled events (system can disable taps if they're too slow)
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             Logger.warning("Event tap was disabled, re-enabling", category: .hotkey)
+            if activeModifier != nil {
+                activeModifier = nil
+                hotkeyHandler?(.escapePressed)
+            }
             if let eventTap = eventTap {
                 CGEvent.tapEnable(tap: eventTap, enable: true)
             }
@@ -203,63 +207,34 @@ public final class HotkeyInterceptor {
         let flags = event.flags
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
 
-        // Handle flags changed (modifier key press/release)
         if type == .flagsChanged {
-            return handleFlagsChanged(flags: flags, event: event)
+            handleFlagsChanged(flags: flags, handler: hotkeyHandler)
         }
 
-        // Handle key down
-        if type == .keyDown {
-            return handleKeyDown(keyCode: keyCode, flags: flags, event: event)
-        }
-
-        return Unmanaged.passRetained(event)
-    }
-
-    private func handleFlagsChanged(flags: CGEventFlags, event: CGEvent) -> Unmanaged<CGEvent>? {
-        let commandHeld = flags.contains(.maskCommand)
-
-        // Detect Cmd release while we were tracking a Cmd+Tab sequence
-        if isCommandHeld && !commandHeld {
-            isCommandHeld = false
-            Logger.debug("Command key released", category: .hotkey)
-            hotkeyHandler?(.commandReleased)
-        }
-
-        return Unmanaged.passRetained(event)
-    }
-
-    private func handleKeyDown(keyCode: Int64, flags: CGEventFlags, event: CGEvent) -> Unmanaged<CGEvent>? {
-        // Check for Escape to cancel (while switcher is active)
-        if keyCode == kVK_Escape && isSwitcherActive {
-            Logger.debug("Escape pressed while switcher active", category: .hotkey)
-            hotkeyHandler?(.escapePressed)
-            return nil // Consume the event
-        }
-
-        // Get configured modifier
-        let configuredModifier = Settings.shared.hotkeyModifier
-        let modifierMask = modifierMaskFor(configuredModifier)
-
-        // Check for configured modifier + Tab
-        if keyCode == kVK_Tab && flags.contains(modifierMask) {
-            isCommandHeld = true
-
-            if flags.contains(.maskShift) {
-                Logger.debug("\(configuredModifier.displayName)+Shift+Tab detected", category: .hotkey)
-                hotkeyHandler?(.shiftTabPressed)
-            } else {
-                Logger.debug("\(configuredModifier.displayName)+Tab detected", category: .hotkey)
-                hotkeyHandler?(.tabPressed)
-            }
-
-            // Return nil to consume the event (prevent default behavior)
+        if type == .keyDown && handleKeyDown(keyCode: keyCode, flags: flags, handler: hotkeyHandler) {
             return nil
         }
 
-        // The following events only apply when switcher is active
-        guard isSwitcherActive else {
-            return Unmanaged.passRetained(event)
+        return Unmanaged.passRetained(event)
+    }
+
+    func handleFlagsChanged(flags: CGEventFlags, handler: HotkeyHandler?) {
+        guard let activeModifier, !flags.contains(activeModifier) else { return }
+        self.activeModifier = nil
+        handler?(.modifierReleased)
+    }
+
+    func handleKeyDown(keyCode: Int64, flags: CGEventFlags, handler: HotkeyHandler?) -> Bool {
+        if keyCode == kVK_Tab {
+            return handleTab(flags: flags, handler: handler)
+        }
+
+        guard activeModifier != nil else { return false }
+
+        if keyCode == kVK_Escape {
+            activeModifier = nil
+            handler?(.escapePressed)
+            return true
         }
 
         // Quick actions with Cmd held
@@ -267,12 +242,12 @@ public final class HotkeyInterceptor {
             switch Int(keyCode) {
             case kVK_ANSI_W:
                 Logger.debug("Cmd+W detected (close window)", category: .hotkey)
-                hotkeyHandler?(.closeWindow)
-                return nil
+                handler?(.closeWindow)
+                return true
             case kVK_ANSI_H:
                 Logger.debug("Cmd+H detected (hide window)", category: .hotkey)
-                hotkeyHandler?(.hideWindow)
-                return nil
+                handler?(.hideWindow)
+                return true
             default:
                 break
             }
@@ -281,34 +256,62 @@ public final class HotkeyInterceptor {
         // Number keys 1-9 for quick selection (without Cmd)
         if let number = numberFromKeyCode(Int(keyCode)), !flags.contains(.maskCommand) {
             Logger.debug("Number \(number) pressed for quick selection", category: .hotkey)
-            hotkeyHandler?(.numberPressed(number))
-            return nil
+            activeModifier = nil
+            handler?(.numberPressed(number))
+            return true
         }
 
         // Q key for quit (without Cmd)
         if keyCode == kVK_ANSI_Q && !flags.contains(.maskCommand) {
             Logger.debug("Q pressed (quit app)", category: .hotkey)
-            hotkeyHandler?(.quitApp)
-            return nil
+            handler?(.quitApp)
+            return true
         }
 
         // Backspace for search
         if keyCode == kVK_Delete {
             Logger.debug("Backspace pressed", category: .hotkey)
-            hotkeyHandler?(.backspacePressed)
-            return nil
+            handler?(.backspacePressed)
+            return true
         }
 
         // Alphanumeric keys for type-to-search (without Cmd modifier)
         if !flags.contains(.maskCommand) {
             if let character = characterFromKeyCode(Int(keyCode), shift: flags.contains(.maskShift)) {
                 Logger.debug("Character typed: \(character)", category: .hotkey)
-                hotkeyHandler?(.characterTyped(character))
-                return nil
+                handler?(.characterTyped(character))
+                return true
             }
         }
 
-        return Unmanaged.passRetained(event)
+        return false
+    }
+
+    private func handleTab(flags: CGEventFlags, handler: HotkeyHandler?) -> Bool {
+        let modifiers = flags.intersection([.maskCommand, .maskAlternate, .maskControl, .maskSecondaryFn])
+        let backwards = flags.contains(.maskShift)
+        if let activeModifier {
+            guard modifiers.contains(activeModifier) else { return false }
+            if modifiers == activeModifier {
+                handler?(.cycle(backwards: backwards))
+            }
+            return true
+        }
+
+        let bindings = settings.hotkeyBindings
+        let scope: WorkspaceScope
+        switch modifiers {
+        case modifierMaskFor(bindings.allWindows):
+            scope = .allWorkspaces
+        case modifierMaskFor(bindings.currentWorkspace):
+            scope = .currentWorkspace
+        default:
+            return false
+        }
+
+        activeModifier = modifiers
+        handler?(.activate(scope: scope, backwards: backwards))
+        return true
     }
 
     // MARK: - Key Code Helpers

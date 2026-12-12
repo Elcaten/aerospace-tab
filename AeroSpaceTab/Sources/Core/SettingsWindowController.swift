@@ -17,17 +17,17 @@ public final class SettingsWindowController: NSWindowController {
     private let enabledSwitch = NSSwitch()
     private let renderStylePopup = NSPopUpButton()
     private let sortOrderPopup = NSPopUpButton()
-    private let workspaceScopePopup = NSPopUpButton()
-    private let hotkeyModifierPopup = NSPopUpButton()
+    private let allWindowsHotkeyPopup = NSPopUpButton()
+    private let workspaceWindowsHotkeyPopup = NSPopUpButton()
 
     // MARK: - Constants
 
     private enum Layout {
-        static let windowWidth: CGFloat = 360
+        static let windowWidth: CGFloat = 440
         static let windowHeight: CGFloat = 420
         static let padding: CGFloat = 20
         static let rowSpacing: CGFloat = 16
-        static let labelWidth: CGFloat = 130
+        static let labelWidth: CGFloat = 238
         static let controlSpacing: CGFloat = 12
     }
 
@@ -168,27 +168,19 @@ public final class SettingsWindowController: NSWindowController {
         let sortRow = createRow(label: sortLabel, control: sortOrderPopup)
         section.addSubview(sortRow)
 
-        // Workspace Scope row
-        let scopeLabel = createLabel("Show Windows From:")
-        workspaceScopePopup.removeAllItems()
-        for scope in WorkspaceScope.allCases {
-            workspaceScopePopup.addItem(withTitle: scope.displayName)
-        }
-        workspaceScopePopup.target = self
-        workspaceScopePopup.action = #selector(workspaceScopeChanged)
-        let scopeRow = createRow(label: scopeLabel, control: workspaceScopePopup)
-        section.addSubview(scopeRow)
+        let allWindowsHotkeyRow = createHotkeyRow(
+            title: "Switch All Windows Hotkey",
+            popup: allWindowsHotkeyPopup,
+            action: #selector(allWindowsHotkeyChanged)
+        )
+        section.addSubview(allWindowsHotkeyRow)
 
-        // Hotkey Modifier row
-        let hotkeyLabel = createLabel("Hotkey Modifier:")
-        hotkeyModifierPopup.removeAllItems()
-        for modifier in HotkeyModifier.allCases {
-            hotkeyModifierPopup.addItem(withTitle: modifier.displayName + "+Tab")
-        }
-        hotkeyModifierPopup.target = self
-        hotkeyModifierPopup.action = #selector(hotkeyModifierChanged)
-        let hotkeyRow = createRow(label: hotkeyLabel, control: hotkeyModifierPopup)
-        section.addSubview(hotkeyRow)
+        let workspaceWindowsHotkeyRow = createHotkeyRow(
+            title: "Switch Workspace Windows Hotkey",
+            popup: workspaceWindowsHotkeyPopup,
+            action: #selector(workspaceWindowsHotkeyChanged)
+        )
+        section.addSubview(workspaceWindowsHotkeyRow)
 
         // Layout
         NSLayoutConstraint.activate([
@@ -211,14 +203,14 @@ public final class SettingsWindowController: NSWindowController {
             sortRow.leadingAnchor.constraint(equalTo: section.leadingAnchor),
             sortRow.trailingAnchor.constraint(equalTo: section.trailingAnchor),
 
-            scopeRow.topAnchor.constraint(equalTo: sortRow.bottomAnchor, constant: Layout.rowSpacing),
-            scopeRow.leadingAnchor.constraint(equalTo: section.leadingAnchor),
-            scopeRow.trailingAnchor.constraint(equalTo: section.trailingAnchor),
+            allWindowsHotkeyRow.topAnchor.constraint(equalTo: sortRow.bottomAnchor, constant: Layout.rowSpacing),
+            allWindowsHotkeyRow.leadingAnchor.constraint(equalTo: section.leadingAnchor),
+            allWindowsHotkeyRow.trailingAnchor.constraint(equalTo: section.trailingAnchor),
 
-            hotkeyRow.topAnchor.constraint(equalTo: scopeRow.bottomAnchor, constant: Layout.rowSpacing),
-            hotkeyRow.leadingAnchor.constraint(equalTo: section.leadingAnchor),
-            hotkeyRow.trailingAnchor.constraint(equalTo: section.trailingAnchor),
-            hotkeyRow.bottomAnchor.constraint(equalTo: section.bottomAnchor)
+            workspaceWindowsHotkeyRow.topAnchor.constraint(equalTo: allWindowsHotkeyRow.bottomAnchor, constant: Layout.rowSpacing),
+            workspaceWindowsHotkeyRow.leadingAnchor.constraint(equalTo: section.leadingAnchor),
+            workspaceWindowsHotkeyRow.trailingAnchor.constraint(equalTo: section.trailingAnchor),
+            workspaceWindowsHotkeyRow.bottomAnchor.constraint(equalTo: section.bottomAnchor)
         ])
 
         return section
@@ -249,7 +241,6 @@ public final class SettingsWindowController: NSWindowController {
             AeroSpace Tab v\(versionString) (\(buildString))
 
             A workspace-aware window switcher for AeroSpace.
-            Press Cmd+Tab to switch between windows in the current workspace.
             """
 
         let infoLabel = NSTextField(wrappingLabelWithString: infoText)
@@ -341,6 +332,22 @@ public final class SettingsWindowController: NSWindowController {
         return row
     }
 
+    private func createHotkeyRow(title: String, popup: NSPopUpButton, action: Selector) -> NSView {
+        for modifier in HotkeyModifier.allCases {
+            popup.addItem(withTitle: modifier.displayName + "+Tab")
+        }
+        popup.target = self
+        popup.action = action
+        popup.setAccessibilityLabel(title)
+        return createRow(label: createLabel(title + ":"), control: popup)
+    }
+
+    private func loadHotkeys() {
+        let bindings = settings.hotkeyBindings
+        allWindowsHotkeyPopup.selectItem(withTitle: bindings.allWindows.displayName + "+Tab")
+        workspaceWindowsHotkeyPopup.selectItem(withTitle: bindings.currentWorkspace.displayName + "+Tab")
+    }
+
     private func loadSettings() {
         enabledSwitch.state = settings.isEnabled ? .on : .off
 
@@ -352,13 +359,7 @@ public final class SettingsWindowController: NSWindowController {
             sortOrderPopup.selectItem(at: index)
         }
 
-        if let index = WorkspaceScope.allCases.firstIndex(of: settings.workspaceScope) {
-            workspaceScopePopup.selectItem(at: index)
-        }
-
-        if let index = HotkeyModifier.allCases.firstIndex(of: settings.hotkeyModifier) {
-            hotkeyModifierPopup.selectItem(at: index)
-        }
+        loadHotkeys()
     }
 
     // MARK: - Actions
@@ -390,24 +391,22 @@ public final class SettingsWindowController: NSWindowController {
         }
     }
 
-    @objc private func workspaceScopeChanged() {
-        let index = workspaceScopePopup.indexOfSelectedItem
-        if index >= 0 && index < WorkspaceScope.allCases.count {
-            let newValue = WorkspaceScope.allCases[index]
-            settings.workspaceScope = newValue
-            onSettingsChanged?(settings)
-            Logger.info("Settings: workspaceScope changed to \(newValue.displayName)", category: .settings)
-        }
+    @objc private func allWindowsHotkeyChanged() {
+        updateHotkey(from: allWindowsHotkeyPopup, for: .allWorkspaces)
     }
 
-    @objc private func hotkeyModifierChanged() {
-        let index = hotkeyModifierPopup.indexOfSelectedItem
-        if index >= 0 && index < HotkeyModifier.allCases.count {
-            let newValue = HotkeyModifier.allCases[index]
-            settings.hotkeyModifier = newValue
-            onSettingsChanged?(settings)
-            Logger.info("Settings: hotkeyModifier changed to \(newValue.displayName)", category: .settings)
-        }
+    @objc private func workspaceWindowsHotkeyChanged() {
+        updateHotkey(from: workspaceWindowsHotkeyPopup, for: .currentWorkspace)
+    }
+
+    private func updateHotkey(from popup: NSPopUpButton, for scope: WorkspaceScope) {
+        let index = popup.indexOfSelectedItem
+        guard HotkeyModifier.allCases.indices.contains(index) else { return }
+        let modifier = HotkeyModifier.allCases[index]
+        settings.setHotkeyModifier(modifier, for: scope)
+        loadHotkeys()
+        onSettingsChanged?(settings)
+        Logger.info("Settings: \(scope.displayName) hotkey changed to \(modifier.displayName)", category: .settings)
     }
 
     @objc private func openAccessibilitySettings() {

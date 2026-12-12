@@ -24,12 +24,22 @@ public final class AppSwitcherController {
         }
     }
 
+    private enum WindowSource {
+        case allWorkspaces
+        case workspace(String)
+    }
+
+    private struct Session {
+        let id = UUID()
+        var source: WindowSource?
+    }
+
     // MARK: - Properties
 
     private let aerospaceClient: AeroSpaceClientProtocol
     private let panel: AppSwitcherPanel
     private let windowOrderTracker: WindowOrderTracker
-    private var state: State = .idle
+    private var session: Session?
 
     // MARK: - Initialization
 
@@ -50,53 +60,92 @@ public final class AppSwitcherController {
 
     // MARK: - Public API
 
-    /// Called when Cmd+Tab is pressed (initial activation)
-    public func activate() async {
-        guard state == .idle else {
-            // Already active, just move to next
-            Logger.debug("Already active, selecting next", category: .switcher)
-            selectNext()
-            return
-        }
-
-        Logger.info("Activating app switcher", category: .switcher)
-        state = .active
-
-        do {
-            let windows = try await fetchCurrentWorkspaceWindows()
-
-            guard !windows.isEmpty else {
-                Logger.info("No windows in workspace, staying idle", category: .switcher)
-                state = .idle
-                return
-            }
-
-            // Sort windows based on settings
-            let sortedWindows = sortWindows(windows)
-            Logger.debug("Sorted \(sortedWindows.count) windows", category: .switcher)
-
-            // Get render style from settings
-            let renderStyle = Settings.shared.renderStyle
-
-            panel.setWindows(sortedWindows, renderStyle: renderStyle)
-            panel.showPanel()
-
-            // If there's more than one window, select the second one (next window)
-            if sortedWindows.count > 1 {
-                panel.selectNext()
-            }
-
-            Logger.info("App switcher panel displayed with \(sortedWindows.count) windows", category: .switcher)
-
-        } catch {
-            Logger.error("Failed to fetch workspace windows", error: error, category: .switcher)
-            state = .idle
+    /// Handles events in order so a release can commit after the window list loads.
+    public func handleHotkeyEvents(_ events: AsyncStream<HotkeyEvent>) async {
+        for await event in events {
+            guard !Task.isCancelled else { return }
+            await handleHotkeyEvent(event)
         }
     }
 
-    /// Called when Tab is pressed while Cmd is held
+    private func handleHotkeyEvent(_ event: HotkeyEvent) async {
+        Logger.debug("Hotkey event received: \(event)", category: .hotkey)
+
+        switch event {
+        case .activate(let scope, let backwards):
+            await activate(scope: scope, backwards: backwards)
+        case .cycle(let backwards):
+            if backwards {
+                selectPrevious()
+            } else {
+                selectNext()
+            }
+        case .modifierReleased:
+            await commit()
+        case .escapePressed:
+            cancel()
+        case .characterTyped(let character):
+            handleCharacterInput(character)
+        case .backspacePressed:
+            handleBackspace()
+        case .numberPressed(let number):
+            await selectAndCommit(index: number - 1)
+        case .closeWindow:
+            await closeSelectedWindow()
+        case .hideWindow:
+            await hideSelectedWindow()
+        case .quitApp:
+            await quitSelectedApp()
+        }
+    }
+
+    /// Starts a switcher session with the specified scope.
+    public func activate(scope: WorkspaceScope, backwards: Bool = false) async {
+        guard session == nil else { return }
+
+        let newSession = Session()
+        session = newSession
+
+        do {
+            let source: WindowSource
+            switch scope {
+            case .allWorkspaces:
+                source = .allWorkspaces
+            case .currentWorkspace:
+                source = .workspace(try await aerospaceClient.getFocusedWorkspace())
+            }
+
+            guard session?.id == newSession.id else { return }
+            try Task.checkCancellation()
+            let windows = try await fetchWindows(from: source)
+
+            guard session?.id == newSession.id else { return }
+            try Task.checkCancellation()
+            guard !windows.isEmpty else {
+                session = nil
+                return
+            }
+
+            session?.source = source
+            panel.setWindows(sortWindows(windows), renderStyle: Settings.shared.renderStyle)
+            if backwards {
+                panel.selectPrevious()
+            } else {
+                panel.selectNext()
+            }
+            panel.showPanel()
+        } catch {
+            guard session?.id == newSession.id else { return }
+            session = nil
+            if !Task.isCancelled {
+                Logger.error("Failed to fetch windows", error: error, category: .switcher)
+            }
+        }
+    }
+
+    /// Called when Tab is pressed while the shortcut modifier is held
     public func selectNext() {
-        guard state == .active else {
+        guard session?.source != nil else {
             Logger.debug("selectNext called while idle, ignoring", category: .switcher)
             return
         }
@@ -104,9 +153,9 @@ public final class AppSwitcherController {
         Logger.debug("Selected next window", category: .switcher)
     }
 
-    /// Called when Shift+Tab is pressed while Cmd is held
+    /// Called when Shift+Tab is pressed while the shortcut modifier is held
     public func selectPrevious() {
-        guard state == .active else {
+        guard session?.source != nil else {
             Logger.debug("selectPrevious called while idle, ignoring", category: .switcher)
             return
         }
@@ -114,9 +163,9 @@ public final class AppSwitcherController {
         Logger.debug("Selected previous window", category: .switcher)
     }
 
-    /// Called when Cmd is released - commits the selection
+    /// Commits the selection when the shortcut modifier is released
     public func commit() async {
-        guard state == .active else {
+        guard session?.source != nil else {
             Logger.debug("commit called while idle, ignoring", category: .switcher)
             return
         }
@@ -126,6 +175,7 @@ public final class AppSwitcherController {
         // Capture selected window BEFORE hiding panel (hidePanel resets selection)
         let selectedWindow = panel.selectedWindow
         panel.hidePanel()
+        session = nil
 
         if let selectedWindow = selectedWindow {
             // Record this window as most recently used
@@ -141,32 +191,30 @@ public final class AppSwitcherController {
         } else {
             Logger.warning("No window selected to commit", category: .switcher)
         }
-
-        state = .idle
     }
 
     /// Called to cancel without selecting
     public func cancel() {
-        guard state == .active else {
+        guard session != nil else {
             Logger.debug("cancel called while idle, ignoring", category: .switcher)
             return
         }
 
         Logger.info("Cancelling app switcher", category: .switcher)
         panel.hidePanel()
-        state = .idle
+        session = nil
     }
 
     /// Returns the current state
     public var currentState: State {
-        state
+        session == nil ? .idle : .active
     }
 
     // MARK: - Type-to-Search
 
     /// Handles a character typed by the user for search filtering
     public func handleCharacterInput(_ character: String) {
-        guard state == .active else {
+        guard session?.source != nil else {
             Logger.debug("handleCharacterInput called while idle, ignoring", category: .switcher)
             return
         }
@@ -176,7 +224,7 @@ public final class AppSwitcherController {
 
     /// Handles backspace key for search filtering
     public func handleBackspace() {
-        guard state == .active else {
+        guard session?.source != nil else {
             Logger.debug("handleBackspace called while idle, ignoring", category: .switcher)
             return
         }
@@ -188,7 +236,7 @@ public final class AppSwitcherController {
 
     /// Selects a window by index and commits immediately
     public func selectAndCommit(index: Int) async {
-        guard state == .active else {
+        guard session?.source != nil else {
             Logger.debug("selectAndCommit called while idle, ignoring", category: .switcher)
             return
         }
@@ -201,7 +249,7 @@ public final class AppSwitcherController {
 
     /// Closes the currently selected window
     public func closeSelectedWindow() async {
-        guard state == .active else {
+        guard let session, session.source != nil else {
             Logger.debug("closeSelectedWindow called while idle, ignoring", category: .switcher)
             return
         }
@@ -216,7 +264,7 @@ public final class AppSwitcherController {
         do {
             try await aerospaceClient.closeWindow(windowId: selectedWindow.windowId)
             // Refresh the window list
-            await refreshWindowList()
+            await refreshWindowList(for: session)
         } catch {
             Logger.error("Failed to close window", error: error, category: .switcher)
         }
@@ -224,7 +272,7 @@ public final class AppSwitcherController {
 
     /// Hides/minimizes the currently selected window
     public func hideSelectedWindow() async {
-        guard state == .active else {
+        guard let session, session.source != nil else {
             Logger.debug("hideSelectedWindow called while idle, ignoring", category: .switcher)
             return
         }
@@ -240,13 +288,13 @@ public final class AppSwitcherController {
         if let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == selectedWindow.appName }) {
             app.hide()
             // Refresh the window list
-            await refreshWindowList()
+            await refreshWindowList(for: session)
         }
     }
 
     /// Quits the app of the currently selected window
     public func quitSelectedApp() async {
-        guard state == .active else {
+        guard let session, session.source != nil else {
             Logger.debug("quitSelectedApp called while idle, ignoring", category: .switcher)
             return
         }
@@ -263,27 +311,25 @@ public final class AppSwitcherController {
             app.terminate()
             // Refresh the window list after a short delay
             try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
-            await refreshWindowList()
+            await refreshWindowList(for: session)
         }
     }
 
-    /// Refreshes the window list while keeping the switcher active
-    private func refreshWindowList() async {
+    /// Refreshes the window list from the same source used to open the switcher.
+    private func refreshWindowList(for activeSession: Session) async {
+        guard session?.id == activeSession.id, let source = activeSession.source,
+              !Task.isCancelled else { return }
+
         do {
-            let windows = try await fetchCurrentWorkspaceWindows()
+            let windows = try await fetchWindows(from: source)
+            guard session?.id == activeSession.id, !Task.isCancelled else { return }
 
             if windows.isEmpty {
-                Logger.info("No more windows in workspace after action", category: .switcher)
-                panel.hidePanel()
-                state = .idle
+                cancel()
                 return
             }
 
-            let sortedWindows = sortWindows(windows)
-            let renderStyle = Settings.shared.renderStyle
-            panel.setWindows(sortedWindows, renderStyle: renderStyle)
-
-            Logger.debug("Refreshed window list with \(sortedWindows.count) windows", category: .switcher)
+            panel.setWindows(sortWindows(windows), renderStyle: Settings.shared.renderStyle)
         } catch {
             Logger.error("Failed to refresh window list", error: error, category: .switcher)
         }
@@ -291,47 +337,20 @@ public final class AppSwitcherController {
 
     // MARK: - Private - Data Fetching
 
-    private func fetchCurrentWorkspaceWindows() async throws -> [WindowInfo] {
-        let workspaceScope = Settings.shared.workspaceScope
-
-        switch workspaceScope {
-        case .currentWorkspace:
-            return try await fetchWindowsFromCurrentWorkspace()
+    private func fetchWindows(from source: WindowSource) async throws -> [WindowInfo] {
+        switch source {
         case .allWorkspaces:
-            return try await fetchWindowsFromAllWorkspaces()
+            let windows = try await aerospaceClient.listWindows()
+            try Task.checkCancellation()
+            windowOrderTracker.pruneStaleWindows(activeWindowIds: Set(windows.map(\.windowId)))
+            return windows
+        case .workspace(let workspace):
+            var windows = try await aerospaceClient.listWindowsInWorkspace(workspace)
+            for index in windows.indices {
+                windows[index].workspace = workspace
+            }
+            return windows
         }
-    }
-
-    private func fetchWindowsFromCurrentWorkspace() async throws -> [WindowInfo] {
-        Logger.debug("Fetching current workspace windows", category: .switcher)
-
-        let workspace = try await aerospaceClient.getFocusedWorkspace()
-        var windows = try await aerospaceClient.listWindowsInWorkspace(workspace)
-
-        // Tag windows with their workspace
-        for i in windows.indices {
-            windows[i].workspace = workspace
-        }
-
-        // Prune stale windows from tracker
-        let activeIds = Set(windows.map { $0.windowId })
-        windowOrderTracker.pruneStaleWindows(activeWindowIds: activeIds)
-
-        Logger.debug("Fetched \(windows.count) windows from workspace '\(workspace)'", category: .switcher)
-        return windows
-    }
-
-    private func fetchWindowsFromAllWorkspaces() async throws -> [WindowInfo] {
-        Logger.debug("Fetching windows from all workspaces", category: .switcher)
-
-        let allWindows = try await aerospaceClient.listWindows()
-
-        // Prune stale windows from tracker
-        let activeIds = Set(allWindows.map { $0.windowId })
-        windowOrderTracker.pruneStaleWindows(activeWindowIds: activeIds)
-
-        Logger.debug("Fetched \(allWindows.count) windows across all workspaces", category: .switcher)
-        return allWindows
     }
 
     // MARK: - Private - Sorting

@@ -305,13 +305,14 @@ final class WindowOrderTrackerTests: XCTestCase {
         expectation.expectedFulfillmentCount = 100
 
         let queue = DispatchQueue(label: "test.concurrent", attributes: .concurrent)
+        let tracker: WindowOrderTracker = sut
 
         for i in 0..<100 {
             queue.async {
-                self.sut.recordWindowFocused(i)
-                _ = self.sut.orderRank(for: i)
-                _ = self.sut.trackedCount
-                _ = self.sut.currentOrder
+                tracker.recordWindowFocused(i)
+                _ = tracker.orderRank(for: i)
+                _ = tracker.trackedCount
+                _ = tracker.currentOrder
                 expectation.fulfill()
             }
         }
@@ -324,11 +325,12 @@ final class WindowOrderTrackerTests: XCTestCase {
         expectation.expectedFulfillmentCount = 200
 
         let queue = DispatchQueue(label: "test.concurrent", attributes: .concurrent)
+        let tracker: WindowOrderTracker = sut
 
         // Writers
         for i in 0..<100 {
             queue.async {
-                self.sut.recordWindowFocused(i)
+                tracker.recordWindowFocused(i)
                 expectation.fulfill()
             }
         }
@@ -340,7 +342,7 @@ final class WindowOrderTrackerTests: XCTestCase {
                     WindowInfo(windowId: 1, appName: "App", windowTitle: nil),
                     WindowInfo(windowId: 2, appName: "App", windowTitle: nil)
                 ]
-                _ = self.sut.sortByLastUsed(windows)
+                _ = tracker.sortByLastUsed(windows)
                 expectation.fulfill()
             }
         }

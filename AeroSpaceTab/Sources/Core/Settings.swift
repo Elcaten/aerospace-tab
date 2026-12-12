@@ -63,12 +63,20 @@ public enum HotkeyModifier: String, CaseIterable, Sendable {
     }
 }
 
+public struct HotkeyBindings: Equatable, Sendable {
+    public let allWindows: HotkeyModifier
+    public let currentWorkspace: HotkeyModifier
+
+    static let defaults = Self(allWindows: .command, currentWorkspace: .option)
+}
+
 /// Manages app settings with UserDefaults persistence
 public final class Settings: @unchecked Sendable {
 
     public static let shared = Settings()
 
     private let defaults: UserDefaults
+    private let hotkeyLock = NSLock()
 
     // MARK: - Keys
 
@@ -76,8 +84,7 @@ public final class Settings: @unchecked Sendable {
         static let isEnabled = "isEnabled"
         static let renderStyle = "renderStyle"
         static let sortOrder = "sortOrder"
-        static let workspaceScope = "workspaceScope"
-        static let hotkeyModifier = "hotkeyModifier"
+        static let hotkeyBindings = "hotkeyBindings"
     }
 
     // MARK: - Notifications
@@ -95,9 +102,7 @@ public final class Settings: @unchecked Sendable {
         defaults.register(defaults: [
             Keys.isEnabled: false,
             Keys.renderStyle: RenderStyle.horizontal.rawValue,
-            Keys.sortOrder: SortOrder.lastUsed.rawValue,
-            Keys.workspaceScope: WorkspaceScope.currentWorkspace.rawValue,
-            Keys.hotkeyModifier: HotkeyModifier.command.rawValue
+            Keys.sortOrder: SortOrder.lastUsed.rawValue
         ])
     }
 
@@ -133,26 +138,37 @@ public final class Settings: @unchecked Sendable {
         }
     }
 
-    public var workspaceScope: WorkspaceScope {
-        get {
-            let rawValue = defaults.string(forKey: Keys.workspaceScope) ?? WorkspaceScope.currentWorkspace.rawValue
-            return WorkspaceScope(rawValue: rawValue) ?? .currentWorkspace
+    public var hotkeyBindings: HotkeyBindings {
+        guard let stored = defaults.dictionary(forKey: Keys.hotkeyBindings),
+              let all = stored[WorkspaceScope.allWorkspaces.rawValue] as? String,
+              let workspace = stored[WorkspaceScope.currentWorkspace.rawValue] as? String,
+              let allModifier = HotkeyModifier(rawValue: all),
+              let workspaceModifier = HotkeyModifier(rawValue: workspace),
+              allModifier != workspaceModifier else {
+            return .defaults
         }
-        set {
-            defaults.set(newValue.rawValue, forKey: Keys.workspaceScope)
-            notifyChange()
-        }
+        return HotkeyBindings(allWindows: allModifier, currentWorkspace: workspaceModifier)
     }
 
-    public var hotkeyModifier: HotkeyModifier {
-        get {
-            let rawValue = defaults.string(forKey: Keys.hotkeyModifier) ?? HotkeyModifier.command.rawValue
-            return HotkeyModifier(rawValue: rawValue) ?? .command
+    public func setHotkeyModifier(_ modifier: HotkeyModifier, for scope: WorkspaceScope) {
+        hotkeyLock.withLock {
+            let bindings = hotkeyBindings
+            let all: HotkeyModifier
+            let workspace: HotkeyModifier
+            switch scope {
+            case .allWorkspaces:
+                all = modifier
+                workspace = modifier == bindings.currentWorkspace ? bindings.allWindows : bindings.currentWorkspace
+            case .currentWorkspace:
+                all = modifier == bindings.allWindows ? bindings.currentWorkspace : bindings.allWindows
+                workspace = modifier
+            }
+            defaults.set([
+                WorkspaceScope.allWorkspaces.rawValue: all.rawValue,
+                WorkspaceScope.currentWorkspace.rawValue: workspace.rawValue
+            ], forKey: Keys.hotkeyBindings)
         }
-        set {
-            defaults.set(newValue.rawValue, forKey: Keys.hotkeyModifier)
-            notifyChange()
-        }
+        notifyChange()
     }
 
     // MARK: - Private

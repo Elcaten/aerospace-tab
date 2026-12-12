@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import AeroSpaceTabCore
 
@@ -35,12 +36,9 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(sut.sortOrder, .lastUsed)
     }
 
-    func test_workspaceScope_defaultsToCurrentWorkspace() {
-        XCTAssertEqual(sut.workspaceScope, .currentWorkspace)
-    }
-
-    func test_hotkeyModifier_defaultsToCommand() {
-        XCTAssertEqual(sut.hotkeyModifier, .command)
+    func test_hotkeyBindings_defaultToCommandAndOption() {
+        XCTAssertEqual(sut.hotkeyBindings.allWindows, .command)
+        XCTAssertEqual(sut.hotkeyBindings.currentWorkspace, .option)
     }
 
     // MARK: - isEnabled Tests
@@ -126,55 +124,66 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(sut.sortOrder, .lastUsed)
     }
 
-    // MARK: - workspaceScope Tests
+    // MARK: - Hotkey Binding Tests
 
-    func test_workspaceScope_setCurrentWorkspace_persistsValue() {
-        sut.workspaceScope = .currentWorkspace
+    func test_hotkeyBindings_canUseAnUnassignedModifier() {
+        sut.setHotkeyModifier(.control, for: .currentWorkspace)
 
-        XCTAssertEqual(sut.workspaceScope, .currentWorkspace)
-        XCTAssertEqual(testDefaults.string(forKey: "workspaceScope"), "currentWorkspace")
+        XCTAssertEqual(sut.hotkeyBindings.allWindows, .command)
+        XCTAssertEqual(sut.hotkeyBindings.currentWorkspace, .control)
     }
 
-    func test_workspaceScope_setAllWorkspaces_persistsValue() {
-        sut.workspaceScope = .allWorkspaces
+    func test_hotkeyBindings_swapWhenAllWindowsSelectsTheWorkspaceModifier() {
+        sut.setHotkeyModifier(.option, for: .allWorkspaces)
 
-        XCTAssertEqual(sut.workspaceScope, .allWorkspaces)
-        XCTAssertEqual(testDefaults.string(forKey: "workspaceScope"), "allWorkspaces")
+        let reloaded = Settings(defaults: testDefaults)
+        XCTAssertEqual(reloaded.hotkeyBindings.allWindows, .option)
+        XCTAssertEqual(reloaded.hotkeyBindings.currentWorkspace, .command)
     }
 
-    func test_workspaceScope_withInvalidStoredValue_returnsCurrentWorkspace() {
-        testDefaults.set("invalid_value", forKey: "workspaceScope")
+    func test_hotkeyBindings_swapWhenWorkspaceSelectsTheAllWindowsModifier() {
+        sut.setHotkeyModifier(.command, for: .currentWorkspace)
 
-        XCTAssertEqual(sut.workspaceScope, .currentWorkspace)
+        XCTAssertEqual(sut.hotkeyBindings.allWindows, .option)
+        XCTAssertEqual(sut.hotkeyBindings.currentWorkspace, .command)
     }
 
-    // MARK: - hotkeyModifier Tests
+    func test_hotkeyBindings_invalidPairUsesDefaults() {
+        testDefaults.set(["allWorkspaces": "control", "currentWorkspace": "control"], forKey: "hotkeyBindings")
 
-    func test_hotkeyModifier_setCommand_persistsValue() {
-        sut.hotkeyModifier = .command
-
-        XCTAssertEqual(sut.hotkeyModifier, .command)
-        XCTAssertEqual(testDefaults.string(forKey: "hotkeyModifier"), "command")
+        XCTAssertEqual(sut.hotkeyBindings.allWindows, .command)
+        XCTAssertEqual(sut.hotkeyBindings.currentWorkspace, .option)
     }
 
-    func test_hotkeyModifier_setOption_persistsValue() {
-        sut.hotkeyModifier = .option
+    @MainActor
+    func test_settingsWindowShowsAndSwapsBothHotkeys() throws {
+        _ = NSApplication.shared
+        let controller = SettingsWindowController(settings: sut)
+        let content = try XCTUnwrap(controller.window?.contentView)
+        content.layoutSubtreeIfNeeded()
 
-        XCTAssertEqual(sut.hotkeyModifier, .option)
-        XCTAssertEqual(testDefaults.string(forKey: "hotkeyModifier"), "option")
-    }
+        func popups(in view: NSView) -> [NSPopUpButton] {
+            if let popup = view as? NSPopUpButton { return [popup] }
+            return view.subviews.flatMap { popups(in: $0) }
+        }
 
-    func test_hotkeyModifier_setControl_persistsValue() {
-        sut.hotkeyModifier = .control
+        let settingsPopups = popups(in: content)
+        XCTAssertEqual(settingsPopups.count, 4)
+        let allWindows = try XCTUnwrap(settingsPopups.first {
+            $0.accessibilityLabel() == "Switch All Windows Hotkey"
+        })
+        let workspace = try XCTUnwrap(settingsPopups.first {
+            $0.accessibilityLabel() == "Switch Workspace Windows Hotkey"
+        })
+        XCTAssertEqual(allWindows.titleOfSelectedItem, "⌘ Command+Tab")
+        XCTAssertEqual(workspace.titleOfSelectedItem, "⌥ Option+Tab")
 
-        XCTAssertEqual(sut.hotkeyModifier, .control)
-        XCTAssertEqual(testDefaults.string(forKey: "hotkeyModifier"), "control")
-    }
+        allWindows.selectItem(withTitle: "⌥ Option+Tab")
+        XCTAssertTrue(allWindows.sendAction(allWindows.action, to: allWindows.target))
 
-    func test_hotkeyModifier_withInvalidStoredValue_returnsCommand() {
-        testDefaults.set("invalid_value", forKey: "hotkeyModifier")
-
-        XCTAssertEqual(sut.hotkeyModifier, .command)
+        XCTAssertEqual(allWindows.titleOfSelectedItem, "⌥ Option+Tab")
+        XCTAssertEqual(workspace.titleOfSelectedItem, "⌘ Command+Tab")
+        XCTAssertEqual(sut.hotkeyBindings.currentWorkspace, .command)
     }
 
     // MARK: - Notification Tests
@@ -203,18 +212,10 @@ final class SettingsTests: XCTestCase {
         wait(for: [expectation], timeout: 1.0)
     }
 
-    func test_workspaceScope_change_postsNotification() {
+    func test_hotkeyBindings_swap_postsNotification() {
         let expectation = expectation(forNotification: Settings.didChangeNotification, object: sut)
 
-        sut.workspaceScope = .allWorkspaces
-
-        wait(for: [expectation], timeout: 1.0)
-    }
-
-    func test_hotkeyModifier_change_postsNotification() {
-        let expectation = expectation(forNotification: Settings.didChangeNotification, object: sut)
-
-        sut.hotkeyModifier = .option
+        sut.setHotkeyModifier(.option, for: .allWorkspaces)
 
         wait(for: [expectation], timeout: 1.0)
     }
@@ -340,8 +341,7 @@ final class SettingsTests: XCTestCase {
         sut.isEnabled = true
         sut.renderStyle = .list
         sut.sortOrder = .alphabetical
-        sut.workspaceScope = .allWorkspaces
-        sut.hotkeyModifier = .option
+        sut.setHotkeyModifier(.control, for: .allWorkspaces)
 
         // Create a new Settings instance with same defaults
         let newSettings = Settings(defaults: testDefaults)
@@ -349,8 +349,8 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(newSettings.isEnabled)
         XCTAssertEqual(newSettings.renderStyle, .list)
         XCTAssertEqual(newSettings.sortOrder, .alphabetical)
-        XCTAssertEqual(newSettings.workspaceScope, .allWorkspaces)
-        XCTAssertEqual(newSettings.hotkeyModifier, .option)
+        XCTAssertEqual(newSettings.hotkeyBindings.allWindows, .control)
+        XCTAssertEqual(newSettings.hotkeyBindings.currentWorkspace, .option)
     }
 
     func test_settings_allPropertiesPersistIndependently() {
