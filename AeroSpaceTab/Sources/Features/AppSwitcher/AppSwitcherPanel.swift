@@ -19,6 +19,7 @@ public final class AppSwitcherPanel: NSPanel {
     // MARK: - Properties
 
     private let contentBox: NSBox
+    private let listContentMargins: NSSize
     private let searchField: NSTextField
     private let searchContainer: NSView
     private var windowViews: [NSView] = []
@@ -42,7 +43,11 @@ public final class AppSwitcherPanel: NSPanel {
     // MARK: - Initialization
 
     public init() {
-        contentBox = NSBox()
+        let box = NSBox()
+        box.boxType = .custom
+        box.borderWidth = 0
+        contentBox = box
+        listContentMargins = box.contentViewMargins
         searchField = NSTextField()
         searchContainer = NSView()
 
@@ -64,6 +69,8 @@ public final class AppSwitcherPanel: NSPanel {
     public func setWindows(_ windows: [WindowInfo], renderStyle: RenderStyle = .horizontal) {
         self.allWindows = windows
         self.renderStyle = renderStyle
+        contentBox.contentViewMargins = renderStyle == .horizontal ? .zero : listContentMargins
+        contentBox.cornerRadius = renderStyle == .horizontal ? HorizontalLayout.panelCornerRadius : 12
         self.searchText = ""
         self.searchField.stringValue = ""
         self.windows = windows
@@ -196,12 +203,9 @@ public final class AppSwitcherPanel: NSPanel {
     }
 
     private func setupContentBox() {
-        contentBox.boxType = .custom
         contentBox.fillColor = NSColor(name: nil) { _ in
             NSColor.windowBackgroundColor.withAlphaComponent(0.95)
         }
-        contentBox.cornerRadius = 12
-        contentBox.borderWidth = 0
         contentBox.translatesAutoresizingMaskIntoConstraints = false
 
         contentView?.addSubview(contentBox)
@@ -330,56 +334,33 @@ public final class AppSwitcherPanel: NSPanel {
     // MARK: - Horizontal Layout
 
     private func buildHorizontalLayout() {
-        let itemWidth: CGFloat = 72 // 64-point icon with 4 points on each side
-        let itemHeight = itemWidth + 20 // Extra space for the label
-        let padding: CGFloat = 16
-        let spacing: CGFloat = 12
+        let itemWidth = HorizontalLayout.highlightSize
+        let itemHeight = itemWidth + HorizontalLayout.labelHeight
+        let rowWidth = itemWidth * CGFloat(windows.count)
+        let sidePadding = HorizontalLayout.sidePadding
         let searchHeight: CGFloat = searchText.isEmpty ? 0 : 32
-
-        // Subtract the box margin to measure horizontal padding from the panel edges.
-        let horizontalBoxMargin = contentBox.contentViewMargins.width
-
-        // Position search field at top if active
-        if !searchText.isEmpty {
-            searchContainer.isHidden = false
-            searchContainer.frame = NSRect(
-                x: padding - horizontalBoxMargin,
-                y: 0, // Will be set after panel resize
-                width: 200,
-                height: 24
-            )
-        }
+        let totalWidth = rowWidth + sidePadding * 2
+        let totalHeight = itemHeight + HorizontalLayout.topPadding + searchHeight
+        setContentSize(NSSize(width: totalWidth, height: totalHeight))
 
         for (index, windowInfo) in windows.enumerated() {
-            let iconView = HorizontalWindowView(windowInfo: windowInfo, size: itemWidth, index: index)
-            windowViews.append(iconView)
-            contentBox.contentView?.addSubview(iconView)
-        }
-
-        // Layout horizontally
-        var xOffset = padding
-        let yOffset = padding
-        for view in windowViews {
-            view.frame = NSRect(
-                x: xOffset - horizontalBoxMargin,
-                y: yOffset,
+            let item = HorizontalWindowView(windowInfo: windowInfo, index: index)
+            item.frame = NSRect(
+                x: sidePadding + CGFloat(index) * itemWidth,
+                y: 0,
                 width: itemWidth,
                 height: itemHeight
             )
-            xOffset += itemWidth + spacing
+            windowViews.append(item)
+            contentBox.contentView?.addSubview(item)
         }
 
-        // Resize panel to fit
-        let totalWidth = xOffset - spacing + padding
-        let totalHeight = itemHeight + (padding * 2) + searchHeight
-        setContentSize(NSSize(width: totalWidth, height: totalHeight))
-
-        // Update search container position
         if !searchText.isEmpty {
+            searchContainer.isHidden = false
             searchContainer.frame = NSRect(
-                x: padding - horizontalBoxMargin,
-                y: totalHeight - padding - 24,
-                width: totalWidth - (padding * 2),
+                x: sidePadding,
+                y: itemHeight + searchHeight - 24,
+                width: rowWidth,
                 height: 24
             )
         }
@@ -519,6 +500,18 @@ private func makeSelectionBox(cornerRadius: CGFloat) -> NSBox {
 
 // MARK: - HorizontalWindowView
 
+private enum HorizontalLayout {
+    static let iconSize: CGFloat = 64
+    // The existing panel width is 84 points per item plus 20 points for the two sides.
+    static let sidePadding: CGFloat = 10
+    static let topPadding = iconSize * 0.25
+    static let labelHeight = iconSize * 0.25
+    static let highlightPadding = (iconSize * 0.15).rounded()
+    static let highlightSize = iconSize + highlightPadding * 2
+    static let panelCornerRadius = iconSize * 0.3
+    static let highlightCornerRadius = iconSize * 0.12
+}
+
 /// A view displaying a single window icon with label (for horizontal layout)
 @MainActor
 private final class HorizontalWindowView: NSView {
@@ -537,18 +530,18 @@ private final class HorizontalWindowView: NSView {
         }
     }
 
-    init(windowInfo: WindowInfo, size: CGFloat, index: Int) {
+    init(windowInfo: WindowInfo, index: Int) {
         self.windowInfo = windowInfo
         self.index = index
         self.imageView = NSImageView()
         self.label = NSTextField(labelWithString: "")
         self.numberBadge = NSTextField(labelWithString: "")
         self.workspaceBadge = NSTextField(labelWithString: "")
-        self.selectionBox = makeSelectionBox(cornerRadius: 8)
+        self.selectionBox = makeSelectionBox(cornerRadius: HorizontalLayout.highlightCornerRadius)
 
         super.init(frame: .zero)
 
-        setupViews(size: size)
+        setupViews()
     }
 
     @available(*, unavailable)
@@ -556,7 +549,7 @@ private final class HorizontalWindowView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private func setupViews(size: CGFloat) {
+    private func setupViews() {
         addSubview(selectionBox)
 
         // App icon
@@ -618,16 +611,18 @@ private final class HorizontalWindowView: NSView {
     override func layout() {
         super.layout()
 
-        let iconSize = bounds.width - 8
-        let labelHeight: CGFloat = 16
+        let iconSize = HorizontalLayout.iconSize
+        let labelHeight = HorizontalLayout.labelHeight
+        let highlightSize = HorizontalLayout.highlightSize
+        let iconInset = HorizontalLayout.highlightPadding
 
         imageView.frame = NSRect(
-            x: (bounds.width - iconSize) / 2,
-            y: labelHeight + 4,
+            x: iconInset,
+            y: labelHeight + iconInset,
             width: iconSize,
             height: iconSize
         )
-        selectionBox.frame = imageView.frame.insetBy(dx: -4, dy: -4)
+        selectionBox.frame = NSRect(x: 0, y: labelHeight, width: highlightSize, height: highlightSize)
 
         // Number badge in top-right corner
         if index < 9 {
