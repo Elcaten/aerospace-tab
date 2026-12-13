@@ -1,5 +1,5 @@
-import Foundation
 import AeroSpaceTabCore
+import Foundation
 
 // MARK: - App Switcher Controller
 
@@ -38,7 +38,7 @@ public final class AppSwitcherController {
     public final class HotkeyInput {
         @MainActor
         fileprivate final class Press {
-            let showAfter = ContinuousClock.now + .milliseconds(150)
+            let showAfter = ContinuousClock.now + .milliseconds(50)
             var isHeld = true
         }
 
@@ -265,13 +265,18 @@ public final class AppSwitcherController {
         if let selectedWindow = selectedWindow {
             // Record this window as most recently used
             windowOrderTracker.recordWindowFocused(selectedWindow.windowId)
-            Logger.debug("Recorded window \(selectedWindow.windowId) as most recent", category: .switcher)
+            Logger.debug(
+                "Recorded window \(selectedWindow.windowId) as most recent", category: .switcher)
 
             do {
                 try await aerospaceClient.focusWindow(windowId: selectedWindow.windowId)
-                Logger.info("Focused window: \(selectedWindow.windowId) (\(selectedWindow.appName))", category: .switcher)
+                Logger.info(
+                    "Focused window: \(selectedWindow.windowId) (\(selectedWindow.appName))",
+                    category: .switcher)
             } catch {
-                Logger.error("Failed to focus window \(selectedWindow.windowId)", error: error, category: .switcher)
+                Logger.error(
+                    "Failed to focus window \(selectedWindow.windowId)", error: error,
+                    category: .switcher)
             }
         } else {
             Logger.warning("No window selected to commit", category: .switcher)

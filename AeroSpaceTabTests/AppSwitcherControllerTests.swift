@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import AeroSpaceTabCore
 @testable import AeroSpaceTabFeatures
 
@@ -90,7 +91,8 @@ final class AppSwitcherControllerTests: XCTestCase {
         client: MockAeroSpaceClient = MockAeroSpaceClient(),
         windowOrderTracker: WindowOrderTracker = WindowOrderTracker()
     ) -> (AppSwitcherController, MockAeroSpaceClient, WindowOrderTracker) {
-        let controller = AppSwitcherController(aerospaceClient: client, windowOrderTracker: windowOrderTracker)
+        let controller = AppSwitcherController(
+            aerospaceClient: client, windowOrderTracker: windowOrderTracker)
         return (controller, client, windowOrderTracker)
     }
 
@@ -138,7 +140,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let mockClient = MockAeroSpaceClient()
         mockClient.listWindowsResult = .success([
             WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil, workspace: "1"),
-            WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil, workspace: "Work")
+            WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil, workspace: "Work"),
         ])
         let (sut, _, _) = makeSUT(client: mockClient)
         defer { sut.cancel() }
@@ -181,7 +183,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let mockClient = MockAeroSpaceClient()
         mockClient.listWindowsInWorkspaceResult = .success([
             WindowInfo(windowId: 1, appName: "Safari", windowTitle: "Tab 1"),
-            WindowInfo(windowId: 2, appName: "Safari", windowTitle: "Tab 2")
+            WindowInfo(windowId: 2, appName: "Safari", windowTitle: "Tab 2"),
         ])
         let (sut, _, _) = makeSUT(client: mockClient)
 
@@ -364,7 +366,9 @@ final class AppSwitcherControllerTests: XCTestCase {
         let chromeWindow1 = WindowInfo(windowId: 1, appName: "Google Chrome", windowTitle: "Tab 1")
         let chromeWindow2 = WindowInfo(windowId: 2, appName: "Google Chrome", windowTitle: "Tab 2")
         let chromeWindow3 = WindowInfo(windowId: 3, appName: "Google Chrome", windowTitle: "Tab 3")
-        mockClient.listWindowsInWorkspaceResult = .success([chromeWindow1, chromeWindow2, chromeWindow3])
+        mockClient.listWindowsInWorkspaceResult = .success([
+            chromeWindow1, chromeWindow2, chromeWindow3,
+        ])
         let (sut, _, _) = makeSUT(client: mockClient)
 
         await sut.activate(scope: .currentWorkspace)
@@ -451,7 +455,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         XCTAssertEqual(sut.currentState, .idle)
 
         XCTAssertEqual(mockClient.getFocusedWorkspaceCallCount, 3)
-        XCTAssertEqual(mockClient.focusWindowCallCount, 2) // Only commit calls focus
+        XCTAssertEqual(mockClient.focusWindowCallCount, 2)  // Only commit calls focus
     }
 
     @MainActor
@@ -572,7 +576,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         // After activate selects second item, that would be Mail (300)
         await sut.commit()
 
-        XCTAssertEqual(mockClient.lastFocusedWindowId, 300) // Mail
+        XCTAssertEqual(mockClient.lastFocusedWindowId, 300)  // Mail
         sut.cancel()
 
         // Reset settings
@@ -599,7 +603,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         // After activate selects second, that would be Mmm (300)
         await sut.commit()
 
-        XCTAssertEqual(mockClient.lastFocusedWindowId, 300) // Mmm Tab
+        XCTAssertEqual(mockClient.lastFocusedWindowId, 300)  // Mmm Tab
         sut.cancel()
 
         // Reset settings
@@ -613,7 +617,7 @@ final class AppSwitcherControllerTests: XCTestCase {
 
         // Pre-populate with windows including one that no longer exists
         tracker.recordWindowFocused(100)
-        tracker.recordWindowFocused(999) // This one won't be in the window list
+        tracker.recordWindowFocused(999)  // This one won't be in the window list
         tracker.recordWindowFocused(200)
 
         let window1 = WindowInfo(windowId: 100, appName: "App A", windowTitle: nil)
@@ -656,7 +660,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let (sut, mockClient, _) = makeSUT()
         mockClient.listWindowsResult = .success([
             WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil),
-            WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil)
+            WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil),
         ])
         await sut.activate(scope: .allWorkspaces)
         sut.handleCharacterInput("Terminal")
@@ -683,7 +687,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         mockClient.listWindowsResult = .success([
             WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil),
             WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil),
-            WindowInfo(windowId: 3, appName: "Zed", windowTitle: nil)
+            WindowInfo(windowId: 3, appName: "Zed", windowTitle: nil),
         ])
         mockClient.beforeListWindows = {
             signalStarted.finish()
@@ -752,7 +756,7 @@ final class AppSwitcherControllerTests: XCTestCase {
             let mockClient = MockAeroSpaceClient()
             let windows = [
                 WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil),
-                WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil)
+                WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil),
             ]
             mockClient.listWindowsResult = .success(windows)
             mockClient.listWindowsInWorkspaceResult = .success(windows)
@@ -785,7 +789,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         let mockClient = MockAeroSpaceClient()
         mockClient.listWindowsResult = .success([
             WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil),
-            WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil)
+            WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil),
         ])
         let sut = AppSwitcherController(
             aerospaceClient: mockClient,
@@ -822,7 +826,7 @@ final class AppSwitcherControllerTests: XCTestCase {
         mockClient.listWindowsResult = .success([
             WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil),
             WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil),
-            WindowInfo(windowId: 3, appName: "Zed", windowTitle: nil)
+            WindowInfo(windowId: 3, appName: "Zed", windowTitle: nil),
         ])
         let sut = AppSwitcherController(
             aerospaceClient: mockClient,
@@ -854,8 +858,8 @@ final class AppSwitcherControllerTests: XCTestCase {
         let secondResult = await XCTWaiter.fulfillment(of: [secondDelay.started], timeout: 2)
         XCTAssertEqual(secondResult, .completed)
         if let deadline = secondDelay.deadline {
-            XCTAssertGreaterThanOrEqual(deadline, beforeActivation + .milliseconds(150))
-            XCTAssertLessThanOrEqual(deadline, afterActivation + .milliseconds(150))
+            XCTAssertGreaterThanOrEqual(deadline, beforeActivation + .milliseconds(50))
+            XCTAssertLessThanOrEqual(deadline, afterActivation + .milliseconds(50))
         }
         XCTAssertNil(shownWindowID)
         secondDelay.allowPanel()
