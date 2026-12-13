@@ -10,10 +10,27 @@ final class AppSwitcherPanelTests: XCTestCase {
     private var slotWidth: CGFloat { iconSize + 2 * HorizontalLayout.highlightPadding }
 
     @MainActor
+    func testPanelShadowFollowsLayoutChanges() {
+        let panel = AppSwitcherPanel(screenVisibleFrame: { nil })
+        let windows = [WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil)]
+
+        XCTAssertFalse(panel.hasShadow)
+
+        panel.setWindows(windows, renderStyle: .horizontal)
+        XCTAssertFalse(panel.hasShadow)
+
+        panel.setWindows(windows, renderStyle: .list)
+        XCTAssertTrue(panel.hasShadow)
+
+        panel.setWindows(windows, renderStyle: .horizontal)
+        XCTAssertFalse(panel.hasShadow)
+    }
+
+    @MainActor
     func testBackgroundMaskFollowsBothLayoutsAndSearchResizes() throws {
         let panel = AppSwitcherPanel(screenVisibleFrame: { nil })
         let background = try XCTUnwrap(panel.contentView as? NSVisualEffectView)
-        let contentBox = try XCTUnwrap(background.subviews.first as? NSBox)
+        let contentBox = try switcherContentBox(in: panel)
         let windows = [
             WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil),
             WindowInfo(windowId: 2, appName: "Terminal", windowTitle: nil)
@@ -42,7 +59,7 @@ final class AppSwitcherPanelTests: XCTestCase {
     func testHorizontalPanelUsesIconRelativeDimensions() throws {
         let panel = AppSwitcherPanel(screenVisibleFrame: { nil })
         let windows = (1...4).map { WindowInfo(windowId: $0, appName: "App \($0)", windowTitle: nil) }
-        let topPadding = iconSize * 0.25
+        let topPadding = HorizontalLayout.topPadding
 
         for count in 1...windows.count {
             let expectedWidth = ceil(slotWidth * CGFloat(count) + 2 * sidePadding)
@@ -53,30 +70,29 @@ final class AppSwitcherPanelTests: XCTestCase {
             XCTAssertEqual(panel.frame.height, ceil(slotWidth + HorizontalLayout.titleHeight + topPadding))
 
             let panelContent = try XCTUnwrap(panel.contentView)
-            let contentBox = try XCTUnwrap(panelContent.subviews.first as? NSBox)
-            XCTAssertEqual(contentBox.cornerRadius, iconSize * 0.3, accuracy: 0.001)
+            let contentBox = try switcherContentBox(in: panel)
+            XCTAssertEqual(
+                contentBox.cornerRadius, HorizontalLayout.panelCornerRadius, accuracy: 0.001)
             let boxContent = try XCTUnwrap(contentBox.contentView)
-            let items = boxContent.subviews.filter { $0.subviews.first is NSBox }
+            let items = horizontalItems(in: boxContent)
             XCTAssertEqual(items.count, count)
-            var nextHighlightX = sidePadding
+            var nextItemX = sidePadding
             for item in items {
                 let iconView = try XCTUnwrap(item.subviews.first { $0 is NSImageView })
                 XCTAssertEqual(iconView.frame.size, NSSize(width: iconSize, height: iconSize))
 
-                let highlight = try XCTUnwrap(item.subviews.first as? NSBox)
-                XCTAssertEqual(highlight.cornerRadius, iconSize * 0.12, accuracy: 0.001)
-                let highlightFrame = highlight.convert(highlight.bounds, to: panelContent)
-                XCTAssertEqual(highlightFrame.size, NSSize(width: slotWidth, height: slotWidth))
-                XCTAssertEqual(highlight.frame.midX, iconView.frame.midX)
-                XCTAssertEqual(highlight.frame.midY, iconView.frame.midY)
-                XCTAssertEqual(highlightFrame.minX, nextHighlightX)
-                XCTAssertEqual(panelContent.bounds.maxY - highlightFrame.maxY,
+                let itemFrame = item.convert(item.bounds, to: panelContent)
+                XCTAssertEqual(itemFrame.size, NSSize(width: slotWidth, height: slotWidth))
+                XCTAssertEqual(item.bounds.midX, iconView.frame.midX)
+                XCTAssertEqual(item.bounds.midY, iconView.frame.midY)
+                XCTAssertEqual(itemFrame.minX, nextItemX)
+                XCTAssertEqual(panelContent.bounds.maxY - itemFrame.maxY,
                                ceil(slotWidth + topPadding) - slotWidth)
-                nextHighlightX = highlightFrame.maxX
+                nextItemX = itemFrame.maxX
 
                 XCTAssertFalse(item.subviews.contains { $0 is NSTextField })
             }
-            XCTAssertEqual(panelContent.bounds.maxX - nextHighlightX,
+            XCTAssertEqual(panelContent.bounds.maxX - nextItemX,
                            expectedWidth - slotWidth * CGFloat(count) - sidePadding)
 
             let labels = boxContent.subviews.compactMap { $0 as? NSTextField }
@@ -107,7 +123,7 @@ final class AppSwitcherPanelTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(panel.frame.minX - display.minX, screenMargin)
             XCTAssertGreaterThanOrEqual(display.maxX - panel.frame.maxX, screenMargin)
             let content = try switcherContent(in: panel)
-            let items = content.subviews.filter { $0.subviews.first is NSBox }
+            let items = horizontalItems(in: content)
             XCTAssertEqual(items.count, count)
             let fittedSlotWidth = (fittedWidth - 2 * sidePadding) / CGFloat(count)
             let iconWidth = iconSize * fittedSlotWidth / slotWidth
@@ -143,7 +159,7 @@ final class AppSwitcherPanelTests: XCTestCase {
         let content = try switcherContent(in: panel)
         let title = try XCTUnwrap(content.subviews.compactMap { $0 as? NSTextField }.first)
         let firstIconWidth = {
-            let item = content.subviews.first { $0.subviews.first is NSBox }
+            let item = self.horizontalItems(in: content).first
             return item?.subviews.compactMap { $0 as? NSImageView }.first?.frame.width
         }
         XCTAssertEqual(panel.frame.width, cappedWidth)
@@ -154,7 +170,9 @@ final class AppSwitcherPanelTests: XCTestCase {
 
         XCTAssertEqual(panel.windows, [safari])
         XCTAssertEqual(panel.frame.width, ceil(singleWindowWidth))
-        XCTAssertEqual(panel.frame.height, ceil(slotWidth + HorizontalLayout.titleHeight + iconSize * 0.25 + 32))
+        let expectedHeight = ceil(
+            slotWidth + HorizontalLayout.titleHeight + HorizontalLayout.topPadding + 32)
+        XCTAssertEqual(panel.frame.height, expectedHeight)
         XCTAssertEqual(firstIconWidth(), iconSize)
         XCTAssertEqual(title.stringValue, "Start Page")
 
@@ -230,7 +248,7 @@ final class AppSwitcherPanelTests: XCTestCase {
             panel.layoutIfNeeded()
 
             let content = try switcherContent(in: panel)
-            let item = try XCTUnwrap(content.subviews.first { $0.subviews.first is NSBox })
+            let item = try XCTUnwrap(horizontalItems(in: content).first)
             let labels = item.subviews.compactMap { $0.subviews.first as? NSTextField }
             let number = try XCTUnwrap(labels.first { $0.stringValue == "1" }?.superview)
             let workspaceLabel = try XCTUnwrap(labels.first { $0.stringValue == workspaceName })
@@ -262,9 +280,10 @@ final class AppSwitcherPanelTests: XCTestCase {
             panel.setWindows(windows, renderStyle: style)
             panel.layoutIfNeeded()
 
-            let contentBox = try XCTUnwrap(panel.contentView?.subviews.first as? NSBox)
-            let contentView = try XCTUnwrap(contentBox.contentView)
-            let items = contentView.subviews.filter { $0.subviews.first is NSBox }
+            let contentView = try switcherContent(in: panel)
+            let items = style == .horizontal
+                ? horizontalItems(in: contentView)
+                : contentView.subviews.filter { $0.subviews.first is NSBox }
             XCTAssertEqual(items.count, 2)
 
             for (item, expectedTexts) in zip(items, [["1", "A"], ["2", "Dev"]]) {
@@ -287,38 +306,89 @@ final class AppSwitcherPanelTests: XCTestCase {
     }
 
     @MainActor
-    func testSelectionMovesBorderlessHighlightInBothStyles() throws {
+    func testHorizontalHighlightFollowsSelectionAndSearch() throws {
+        let panel = AppSwitcherPanel(screenVisibleFrame: { NSRect(x: 0, y: 0, width: 270, height: 600) })
+        let windows = [
+            WindowInfo(windowId: 1, appName: "Safari", windowTitle: "Start Page"),
+            WindowInfo(windowId: 2, appName: "Terminal", windowTitle: "Shell")
+        ]
+        panel.setWindows(windows)
+
+        let background = try XCTUnwrap(panel.contentView)
+        let contentBox = try switcherContentBox(in: panel)
+        let content = try switcherContent(in: panel)
+        let highlights = Array(background.subviews.prefix { $0 !== contentBox })
+        XCTAssertEqual(highlights.count, 2)
+
+        func checkHighlight(at index: Int, file: StaticString = #filePath, line: UInt = #line) throws {
+            let items = horizontalItems(in: content)
+            let item = try XCTUnwrap(items.indices.contains(index) ? items[index] : nil, file: file, line: line)
+            let expectedFrame = item.convert(item.bounds, to: background)
+            let expectedRadius = HorizontalLayout.highlightCornerRadius * expectedFrame.width / slotWidth
+            for highlight in highlights {
+                let layer = try XCTUnwrap(highlight.layer, file: file, line: line)
+                XCTAssertFalse(highlight.isHidden, file: file, line: line)
+                XCTAssertEqual(highlight.frame, expectedFrame, file: file, line: line)
+                XCTAssertEqual(layer.cornerRadius, expectedRadius, accuracy: 0.001, file: file, line: line)
+                XCTAssertEqual(layer.borderWidth, 0, file: file, line: line)
+            }
+        }
+
+        try checkHighlight(at: 0)
+        let fittedWidth = try XCTUnwrap(highlights.first).frame.width
+        panel.selectNext()
+        try checkHighlight(at: 1)
+
+        panel.filterWindows(with: "Terminal")
+        try checkHighlight(at: 0)
+        XCTAssertGreaterThan(try XCTUnwrap(highlights.first).frame.width, fittedWidth)
+
+        panel.filterWindows(with: "No match")
+        XCTAssertEqual(highlights.map(\.isHidden), [true, true])
+
+        panel.clearSearch()
+        try checkHighlight(at: 0)
+
+        panel.setWindows(windows, renderStyle: .list)
+        XCTAssertEqual(highlights.map(\.isHidden), [true, true])
+    }
+
+    @MainActor
+    func testListSelectionMovesBorderlessHighlight() throws {
         let panel = AppSwitcherPanel()
         let windows = [
             WindowInfo(windowId: 1, appName: "Safari", windowTitle: "Start Page"),
             WindowInfo(windowId: 2, appName: "Terminal", windowTitle: "Shell")
         ]
+        panel.setWindows(windows, renderStyle: .list)
 
-        for style in RenderStyle.allCases {
-            panel.setWindows(windows, renderStyle: style)
+        let contentBox = try switcherContentBox(in: panel)
+        XCTAssertEqual(contentBox.cornerRadius, 12)
+        XCTAssertEqual(panel.frame.size, NSSize(width: 400, height: 116))
+        let contentView = try switcherContent(in: panel)
+        let selectionBoxes = contentView.subviews.compactMap { $0.subviews.first as? NSBox }
+        XCTAssertEqual(selectionBoxes.map(\.borderWidth), [0, 0])
+        XCTAssertEqual(selectionBoxes.map(\.isHidden), [false, true])
 
-            let contentBox = try XCTUnwrap(panel.contentView?.subviews.first as? NSBox)
-            if style == .list {
-                XCTAssertEqual(contentBox.cornerRadius, 12)
-                XCTAssertEqual(panel.frame.size, NSSize(width: 400, height: 116))
-            }
-            let contentView = try XCTUnwrap(contentBox.contentView)
-            let selectionBoxes = contentView.subviews.compactMap { item in
-                item.subviews.first as? NSBox
-            }
+        panel.selectNext()
+        XCTAssertEqual(selectionBoxes.map(\.isHidden), [true, false])
+    }
 
-            XCTAssertEqual(selectionBoxes.map(\.borderWidth), [0, 0], "\(style)")
-            XCTAssertEqual(selectionBoxes.map(\.isHidden), [false, true], "\(style)")
-
-            panel.selectNext()
-
-            XCTAssertEqual(selectionBoxes.map(\.isHidden), [true, false], "\(style)")
-        }
+    @MainActor
+    private func switcherContentBox(in panel: AppSwitcherPanel) throws -> NSBox {
+        try XCTUnwrap(panel.contentView?.subviews.compactMap { $0 as? NSBox }.first)
     }
 
     @MainActor
     private func switcherContent(in panel: AppSwitcherPanel) throws -> NSView {
-        let contentBox = try XCTUnwrap(panel.contentView?.subviews.first as? NSBox)
+        let contentBox = try switcherContentBox(in: panel)
         return try XCTUnwrap(contentBox.contentView)
+    }
+
+    @MainActor
+    private func horizontalItems(in content: NSView) -> [NSView] {
+        content.subviews.filter { item in
+            item.subviews.first is NSImageView && !item.subviews.contains { $0 is NSTextField }
+        }
     }
 }

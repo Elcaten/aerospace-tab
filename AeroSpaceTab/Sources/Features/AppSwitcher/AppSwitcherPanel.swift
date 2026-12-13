@@ -1,5 +1,6 @@
 import AeroSpaceTabCore
 import AppKit
+import CoreImage
 
 // MARK: - Search Field Delegate Protocol
 
@@ -19,6 +20,8 @@ public final class AppSwitcherPanel: NSPanel {
     // MARK: - Properties
 
     private let backgroundView = NSVisualEffectView()
+    private let horizontalSelectionBlend = NSView()
+    private let horizontalSelectionTint = NSView()
     private let contentBox: NSBox
     private let listContentMargins: NSSize
     private let searchField: NSTextField
@@ -69,6 +72,7 @@ public final class AppSwitcherPanel: NSPanel {
 
         setupPanel()
         setupContentBox()
+        setupHorizontalSelection()
         updateBackgroundMask()
         setupSearchField()
         setupSelectedTitleLabel()
@@ -80,6 +84,8 @@ public final class AppSwitcherPanel: NSPanel {
     public func setWindows(_ windows: [WindowInfo], renderStyle: RenderStyle = .horizontal) {
         self.allWindows = windows
         self.renderStyle = renderStyle
+        // AppKit draws an outline with the window shadow.
+        hasShadow = renderStyle == .list
         contentBox.contentViewMargins = renderStyle == .horizontal ? .zero : listContentMargins
         contentBox.cornerRadius =
             renderStyle == .horizontal ? HorizontalLayout.panelCornerRadius : 12
@@ -204,7 +210,7 @@ public final class AppSwitcherPanel: NSPanel {
         level = .floating
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = true
+        hasShadow = false
         hidesOnDeactivate = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
@@ -225,6 +231,19 @@ public final class AppSwitcherPanel: NSPanel {
             contentBox.topAnchor.constraint(equalTo: backgroundView.topAnchor),
             contentBox.bottomAnchor.constraint(equalTo: backgroundView.bottomAnchor),
         ])
+    }
+
+    private func setupHorizontalSelection() {
+        // Keep both views directly above the HUD material so the blend can use it.
+        for view in [horizontalSelectionBlend, horizontalSelectionTint] {
+            view.wantsLayer = true
+            view.isHidden = true
+            backgroundView.addSubview(view, positioned: .below, relativeTo: contentBox)
+        }
+
+        horizontalSelectionBlend.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.75).cgColor
+        horizontalSelectionBlend.layer?.compositingFilter = CIFilter(name: "CISoftLightBlendMode")
+        horizontalSelectionTint.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.075).cgColor
     }
 
     private func updateBackgroundMask() {
@@ -319,6 +338,7 @@ public final class AppSwitcherPanel: NSPanel {
             return frame
         }
         rebuildWindowViews(availableWidth: screenFrame?.width)
+        backgroundView.layoutSubtreeIfNeeded()
         updateBackgroundMask()
         updateSelection()
         searchContainer.isHidden = searchText.isEmpty
@@ -486,17 +506,27 @@ public final class AppSwitcherPanel: NSPanel {
     }
 
     private func updateSelection() {
-        for (index, view) in windowViews.enumerated() {
-            if let horizontalView = view as? HorizontalWindowView {
-                horizontalView.isSelected = (index == selectedIndex)
-            } else if let listView = view as? ListWindowRowView {
-                listView.isSelected = (index == selectedIndex)
+        if renderStyle == .list {
+            for (index, view) in windowViews.enumerated() {
+                (view as? ListWindowRowView)?.isSelected = (index == selectedIndex)
             }
         }
 
         guard renderStyle == .horizontal, let selectedWindow else {
+            horizontalSelectionBlend.isHidden = true
+            horizontalSelectionTint.isHidden = true
             selectedTitleLabel.isHidden = true
             return
+        }
+
+        let selectedView = windowViews[selectedIndex]
+        let selectionFrame = selectedView.convert(selectedView.bounds, to: backgroundView)
+        let scale = selectionFrame.width / HorizontalLayout.highlightSize
+        let cornerRadius = HorizontalLayout.highlightCornerRadius * scale
+        for view in [horizontalSelectionBlend, horizontalSelectionTint] {
+            view.frame = selectionFrame
+            view.layer?.cornerRadius = cornerRadius
+            view.isHidden = false
         }
 
         selectedTitleLabel.stringValue = selectedWindow.windowTitle ?? selectedWindow.appName
@@ -505,7 +535,7 @@ public final class AppSwitcherPanel: NSPanel {
         let panelWidth = frame.width
         let margin = min(4, panelWidth / 4)
         let titleWidth = min(selectedTitleLabel.frame.width, panelWidth - margin * 2)
-        let centeredX = windowViews[selectedIndex].frame.midX - titleWidth / 2
+        let centeredX = selectedView.frame.midX - titleWidth / 2
         let x = max(margin, min(centeredX, panelWidth - margin - titleWidth))
         let labelHeight = min(selectedTitleLabel.frame.height, HorizontalLayout.titleHeight)
         let y = (HorizontalLayout.titleHeight - labelHeight) / 2
@@ -570,7 +600,7 @@ private func makeSelectionBox(cornerRadius: CGFloat) -> NSBox {
     box.boxType = .custom
     box.fillColor = NSColor(name: nil) { appearance in
         let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        return NSColor.black.withAlphaComponent(isDark ? 0.55 : 0.15)
+        return NSColor.black.withAlphaComponent(isDark ? 0.55 : 0.4)
     }
     box.cornerRadius = cornerRadius
     box.borderWidth = 0
@@ -637,12 +667,12 @@ private final class BadgeView: NSView {
 enum HorizontalLayout {
     static let iconSize: CGFloat = 128
     static let sidePadding: CGFloat = (iconSize * 0.15).rounded()
-    static let topPadding = iconSize * 0.25
+    static let topPadding = (iconSize * 0.2).rounded()
     static let titleHeight: CGFloat = topPadding
-    static let highlightPadding = (iconSize * 0.10).rounded()
+    static let highlightPadding = (iconSize * 0.04).rounded()
     static let highlightSize = iconSize + highlightPadding * 2
-    static let panelCornerRadius = iconSize * 0.3
-    static let highlightCornerRadius = iconSize * 0.12
+    static let panelCornerRadius = (iconSize * 0.2).rounded()
+    static let highlightCornerRadius = (iconSize * 0.08).rounded()
 
     static func sidePadding(for panelWidth: CGFloat) -> CGFloat {
         min(sidePadding, panelWidth / 4)
@@ -656,14 +686,7 @@ private final class HorizontalWindowView: NSView {
     private let imageView: NSImageView
     private let numberBadge: BadgeView?
     private let workspaceBadge: BadgeView?
-    private let selectionBox: NSBox
     private let windowInfo: WindowInfo
-
-    var isSelected: Bool = false {
-        didSet {
-            selectionBox.isHidden = !isSelected
-        }
-    }
 
     init(windowInfo: WindowInfo, index: Int, frame: NSRect) {
         self.windowInfo = windowInfo
@@ -685,10 +708,6 @@ private final class HorizontalWindowView: NSView {
                 lineBreakMode: .byTruncatingTail
             )
         }
-        let scale = frame.width / HorizontalLayout.highlightSize
-        self.selectionBox = makeSelectionBox(
-            cornerRadius: HorizontalLayout.highlightCornerRadius * scale)
-
         super.init(frame: frame)
 
         setupViews()
@@ -700,8 +719,6 @@ private final class HorizontalWindowView: NSView {
     }
 
     private func setupViews() {
-        addSubview(selectionBox)
-
         // App icon
         imageView.imageScaling = .scaleProportionallyUpOrDown
         imageView.image =
@@ -739,8 +756,6 @@ private final class HorizontalWindowView: NSView {
             width: iconSize,
             height: iconSize
         )
-        selectionBox.frame = bounds
-
         let badgeInset: CGFloat = 2
         let numberBadgeSize: CGFloat = 16
         let showsNumberBadge =
