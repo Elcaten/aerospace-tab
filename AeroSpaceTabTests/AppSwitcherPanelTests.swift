@@ -306,6 +306,66 @@ final class AppSwitcherPanelTests: XCTestCase {
     }
 
     @MainActor
+    func testBadgeBackgroundsAreFullyRounded() throws {
+        let windows = [WindowInfo(windowId: 1, appName: "Safari", windowTitle: nil, workspace: "Dev")]
+        let narrowScreen = NSRect(x: 0, y: 0, width: 150, height: 600)
+        let layouts: [(RenderStyle, NSRect?, [String])] = [
+            (.horizontal, nil, ["1", "Dev"]),
+            (.horizontal, narrowScreen, ["1", "Dev"]),
+            (.list, nil, ["Dev"])
+        ]
+
+        for (style, screen, expectedBadges) in layouts {
+            let panel = AppSwitcherPanel(screenVisibleFrame: { screen })
+            panel.setWindows(windows, renderStyle: style)
+            panel.layoutIfNeeded()
+
+            let content = try switcherContent(in: panel)
+            let items = style == .horizontal
+                ? horizontalItems(in: content)
+                : content.subviews.filter { $0.subviews.first is NSBox }
+            let item = try XCTUnwrap(items.first)
+            for text in expectedBadges {
+                let badge = try XCTUnwrap(item.subviews.first {
+                    ($0.subviews.first as? NSTextField)?.stringValue == text
+                })
+                XCTAssertFalse(badge.isHidden)
+                if screen != nil && text == "1" {
+                    XCTAssertLessThan(badge.bounds.width, (iconSize / 5).rounded())
+                }
+                try assertFullyRoundedBackground(of: badge, message: "\(style), \(text), \(badge.bounds.size)")
+            }
+        }
+    }
+
+    @MainActor
+    private func assertFullyRoundedBackground(of badge: NSView, message: String) throws {
+        let scale = 8
+        let bounds = badge.bounds
+        let width = Int(ceil(bounds.width * CGFloat(scale)))
+        let height = Int(ceil(bounds.height * CGFloat(scale)))
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: bitmap))
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = context
+        context.cgContext.clear(CGRect(x: 0, y: 0, width: width, height: height))
+        context.cgContext.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+        badge.draw(bounds)
+
+        // The circular arc crosses the corner diagonal at about 29% of its radius.
+        let radius = min(width, height) / 2
+        let outside = Int(0.27 * Double(radius))
+        let inside = Int(0.35 * Double(radius))
+        XCTAssertLessThan(try XCTUnwrap(bitmap.colorAt(x: outside, y: outside)).alphaComponent, 0.1, message)
+        XCTAssertGreaterThan(try XCTUnwrap(bitmap.colorAt(x: inside, y: inside)).alphaComponent, 0.5, message)
+    }
+
+    @MainActor
     func testHorizontalHighlightFollowsSelectionAndSearch() throws {
         let panel = AppSwitcherPanel(screenVisibleFrame: { NSRect(x: 0, y: 0, width: 270, height: 600) })
         let windows = [

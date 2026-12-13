@@ -241,9 +241,11 @@ public final class AppSwitcherPanel: NSPanel {
             backgroundView.addSubview(view, positioned: .below, relativeTo: contentBox)
         }
 
-        horizontalSelectionBlend.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.75).cgColor
+        horizontalSelectionBlend.layer?.backgroundColor =
+            NSColor.black.withAlphaComponent(0.75).cgColor
         horizontalSelectionBlend.layer?.compositingFilter = CIFilter(name: "CISoftLightBlendMode")
-        horizontalSelectionTint.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.075).cgColor
+        horizontalSelectionTint.layer?.backgroundColor =
+            NSColor.black.withAlphaComponent(0.075).cgColor
     }
 
     private func updateBackgroundMask() {
@@ -612,7 +614,6 @@ private func makeSelectionBox(cornerRadius: CGFloat) -> NSBox {
 private final class BadgeView: NSView {
     private let label: NSTextField
     private let backgroundColor: NSColor?
-    private let cornerRadius: CGFloat
 
     var textWidth: CGFloat { label.intrinsicContentSize.width }
 
@@ -621,12 +622,10 @@ private final class BadgeView: NSView {
         font: NSFont,
         textColor: NSColor = .white,
         backgroundColor: NSColor? = nil,
-        cornerRadius: CGFloat = 0,
         lineBreakMode: NSLineBreakMode = .byClipping
     ) {
         self.label = NSTextField(labelWithString: text)
         self.backgroundColor = backgroundColor
-        self.cornerRadius = cornerRadius
 
         super.init(frame: .zero)
 
@@ -657,6 +656,7 @@ private final class BadgeView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let backgroundColor else { return }
 
+        let cornerRadius = min(bounds.width, bounds.height) / 2
         backgroundColor.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: cornerRadius, yRadius: cornerRadius).fill()
     }
@@ -696,15 +696,13 @@ private final class HorizontalWindowView: NSView {
             ? BadgeView(
                 "\(index + 1)",
                 font: .systemFont(ofSize: 10, weight: .bold),
-                backgroundColor: .systemGray.withAlphaComponent(0.8),
-                cornerRadius: 8
+                backgroundColor: .systemGray.withAlphaComponent(0.8)
             ) : nil
         self.workspaceBadge = windowInfo.workspace.map { workspace in
             BadgeView(
                 workspace,
                 font: .systemFont(ofSize: 9, weight: .medium),
                 backgroundColor: .systemBlue.withAlphaComponent(0.8),
-                cornerRadius: 6,
                 lineBreakMode: .byTruncatingTail
             )
         }
@@ -756,8 +754,8 @@ private final class HorizontalWindowView: NSView {
             width: iconSize,
             height: iconSize
         )
-        let badgeInset: CGFloat = 2
-        let numberBadgeSize: CGFloat = 16
+        let badgeInset: CGFloat = (iconSize / 12).rounded()
+        let numberBadgeSize: CGFloat = (iconSize / 5).rounded()
         let showsNumberBadge =
             numberBadge != nil && bounds.width >= numberBadgeSize + badgeInset * 2
         if let numberBadge {
@@ -827,8 +825,7 @@ private final class ListWindowRowView: NSView {
             BadgeView(
                 workspace,
                 font: .monospacedDigitSystemFont(ofSize: 10, weight: .medium),
-                backgroundColor: .systemBlue.withAlphaComponent(0.8),
-                cornerRadius: 4
+                backgroundColor: .systemBlue.withAlphaComponent(0.8)
             )
         }
         self.selectionBox = makeSelectionBox(cornerRadius: 6)
