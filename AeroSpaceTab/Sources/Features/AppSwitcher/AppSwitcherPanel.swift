@@ -710,14 +710,14 @@ private final class HorizontalWindowView: NSView {
             index < 9
             ? BadgeView(
                 "\(index + 1)",
-                font: .systemFont(ofSize: 10, weight: .bold),
-                backgroundColor: .systemGray.withAlphaComponent(0.8)
+                font: .systemFont(ofSize: 12, weight: .bold),
+                backgroundColor: .systemCyan.withAlphaComponent(0.9)
             ) : nil
         self.workspaceBadge = workspaceBadgeText.map { workspace in
             BadgeView(
                 workspace,
-                font: .systemFont(ofSize: 9, weight: .medium),
-                backgroundColor: .systemBlue.withAlphaComponent(0.8),
+                font: .systemFont(ofSize: 12, weight: .medium),
+                backgroundColor: .systemMint.withAlphaComponent(0.9),
                 lineBreakMode: .byTruncatingTail
             )
         }
@@ -786,16 +786,15 @@ private final class HorizontalWindowView: NSView {
         }
 
         if let workspaceBadge {
-            let numberBadgeWidth = showsNumberBadge ? numberBadgeSize + badgeInset : 0
-            let availableWidth = bounds.width - badgeInset * 2 - numberBadgeWidth
+            let availableWidth = bounds.width - badgeInset * 2
             let minimumWidth: CGFloat = 20
             workspaceBadge.isHidden = availableWidth < minimumWidth
             if !workspaceBadge.isHidden {
-                let badgeHeight: CGFloat = 14
+                let badgeHeight: CGFloat = 20
                 let preferredWidth = max(minimumWidth, workspaceBadge.textWidth + 8)
                 workspaceBadge.frame = NSRect(
                     x: badgeInset,
-                    y: bounds.height - badgeInset - badgeHeight,
+                    y: badgeInset,
                     width: min(preferredWidth, availableWidth),
                     height: badgeHeight
                 )
