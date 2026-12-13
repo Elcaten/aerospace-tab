@@ -287,12 +287,11 @@ public final class HotkeyInterceptor {
 
         let bindings = settings.hotkeyBindings
         let scope: WorkspaceScope
-        switch modifiers {
-        case modifierMaskFor(bindings.allWindows):
+        if modifiers == modifierMaskFor(bindings.allWindows) {
             scope = .allWorkspaces
-        case modifierMaskFor(bindings.currentWorkspace):
+        } else if modifiers == modifierMaskFor(bindings.currentWorkspace) {
             scope = .currentWorkspace
-        default:
+        } else {
             return false
         }
 
@@ -340,8 +339,8 @@ public final class HotkeyInterceptor {
         return shift ? char.uppercased() : char
     }
 
-    /// Returns the CGEventFlags mask for a given hotkey modifier setting
-    private func modifierMaskFor(_ modifier: HotkeyModifier) -> CGEventFlags {
+    /// Returns the modifier mask, or nil if the shortcut is disabled.
+    private func modifierMaskFor(_ modifier: HotkeyModifier) -> CGEventFlags? {
         switch modifier {
         case .command:
             return .maskCommand
@@ -349,6 +348,8 @@ public final class HotkeyInterceptor {
             return .maskAlternate
         case .control:
             return .maskControl
+        case .none:
+            return nil
         }
     }
 }

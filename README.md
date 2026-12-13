@@ -116,7 +116,7 @@ Turn the workspace-aware switcher on or off.
 
 ### Switch All Windows Hotkey and Switch Workspace Windows Hotkey
 
-Choose Command, Option, or Control for each shortcut. If you select the modifier used by the other shortcut, the two modifiers swap.
+Choose Command, Option, or Control for each shortcut. Choose **None** to disable a shortcut. If you select the modifier used by the other shortcut, the two modifiers swap.
 
 ## Architecture
 

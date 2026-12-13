@@ -50,6 +50,7 @@ public enum HotkeyModifier: String, CaseIterable, Sendable {
     case command = "command"
     case option = "option"
     case control = "control"
+    case none = "none"
 
     public var displayName: String {
         switch self {
@@ -59,6 +60,8 @@ public enum HotkeyModifier: String, CaseIterable, Sendable {
             return "⌥ Option"
         case .control:
             return "⌃ Control"
+        case .none:
+            return "None"
         }
     }
 }
@@ -144,7 +147,7 @@ public final class Settings: @unchecked Sendable {
               let workspace = stored[WorkspaceScope.currentWorkspace.rawValue] as? String,
               let allModifier = HotkeyModifier(rawValue: all),
               let workspaceModifier = HotkeyModifier(rawValue: workspace),
-              allModifier != workspaceModifier else {
+              allModifier == .none || allModifier != workspaceModifier else {
             return .defaults
         }
         return HotkeyBindings(allWindows: allModifier, currentWorkspace: workspaceModifier)
@@ -158,9 +161,11 @@ public final class Settings: @unchecked Sendable {
             switch scope {
             case .allWorkspaces:
                 all = modifier
-                workspace = modifier == bindings.currentWorkspace ? bindings.allWindows : bindings.currentWorkspace
+                workspace = modifier != .none && modifier == bindings.currentWorkspace
+                    ? bindings.allWindows : bindings.currentWorkspace
             case .currentWorkspace:
-                all = modifier == bindings.allWindows ? bindings.currentWorkspace : bindings.allWindows
+                all = modifier != .none && modifier == bindings.allWindows
+                    ? bindings.currentWorkspace : bindings.allWindows
                 workspace = modifier
             }
             defaults.set([

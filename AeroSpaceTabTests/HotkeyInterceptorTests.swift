@@ -206,6 +206,26 @@ final class HotkeyInterceptorTests: XCTestCase {
         ])
     }
 
+    func test_disabledShortcutsPassThroughWithoutActivating() {
+        var events: [HotkeyEvent] = []
+        let handle: HotkeyInterceptor.HotkeyHandler = { events.append($0) }
+        let tab = Int64(kVK_Tab)
+
+        settings.setHotkeyModifier(.none, for: .allWorkspaces)
+        XCTAssertFalse(sut.handleKeyDown(keyCode: tab, flags: .maskCommand, handler: handle))
+        XCTAssertFalse(sut.handleKeyDown(keyCode: tab, flags: [], handler: handle))
+        XCTAssertTrue(sut.handleKeyDown(keyCode: tab, flags: .maskAlternate, handler: handle))
+        sut.handleFlagsChanged(flags: [], handler: handle)
+
+        settings.setHotkeyModifier(.none, for: .currentWorkspace)
+        XCTAssertFalse(sut.handleKeyDown(keyCode: tab, flags: .maskAlternate, handler: handle))
+        XCTAssertFalse(sut.handleKeyDown(keyCode: tab, flags: .maskShift, handler: handle))
+
+        XCTAssertEqual(events, [
+            .activate(scope: .currentWorkspace, backwards: false), .modifierReleased
+        ])
+    }
+
     func test_numberKeyIsConsumedUntilKeyUpEvenAfterModifierRelease() {
         var events: [HotkeyEvent] = []
         let handle: HotkeyInterceptor.HotkeyHandler = { events.append($0) }

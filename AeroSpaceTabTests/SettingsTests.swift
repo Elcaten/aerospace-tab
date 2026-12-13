@@ -148,6 +148,17 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(sut.hotkeyBindings.currentWorkspace, .command)
     }
 
+    func test_hotkeyBindings_bothShortcutsCanBeDisabledAndReloaded() {
+        sut.setHotkeyModifier(.none, for: .allWorkspaces)
+        sut.setHotkeyModifier(.none, for: .currentWorkspace)
+
+        let reloaded = Settings(defaults: testDefaults)
+        XCTAssertEqual(reloaded.hotkeyBindings, HotkeyBindings(allWindows: .none, currentWorkspace: .none))
+
+        reloaded.setHotkeyModifier(.command, for: .allWorkspaces)
+        XCTAssertEqual(reloaded.hotkeyBindings, HotkeyBindings(allWindows: .command, currentWorkspace: .none))
+    }
+
     func test_hotkeyBindings_invalidPairUsesDefaults() {
         testDefaults.set(["allWorkspaces": "control", "currentWorkspace": "control"], forKey: "hotkeyBindings")
 
@@ -156,7 +167,7 @@ final class SettingsTests: XCTestCase {
     }
 
     @MainActor
-    func test_settingsWindowShowsAndSwapsBothHotkeys() throws {
+    func test_settingsWindowShowsSwapsAndDisablesBothHotkeys() throws {
         _ = NSApplication.shared
         let controller = SettingsWindowController(settings: sut)
         let content = try XCTUnwrap(controller.window?.contentView)
@@ -184,6 +195,17 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(allWindows.titleOfSelectedItem, "⌥ Option+Tab")
         XCTAssertEqual(workspace.titleOfSelectedItem, "⌘ Command+Tab")
         XCTAssertEqual(sut.hotkeyBindings.currentWorkspace, .command)
+
+        allWindows.selectItem(withTitle: "None")
+        XCTAssertTrue(allWindows.sendAction(allWindows.action, to: allWindows.target))
+        XCTAssertEqual(allWindows.titleOfSelectedItem, "None")
+        XCTAssertEqual(workspace.titleOfSelectedItem, "⌘ Command+Tab")
+
+        workspace.selectItem(withTitle: "None")
+        XCTAssertTrue(workspace.sendAction(workspace.action, to: workspace.target))
+        XCTAssertEqual(allWindows.titleOfSelectedItem, "None")
+        XCTAssertEqual(workspace.titleOfSelectedItem, "None")
+        XCTAssertEqual(sut.hotkeyBindings, HotkeyBindings(allWindows: .none, currentWorkspace: .none))
     }
 
     // MARK: - Notification Tests
@@ -316,10 +338,11 @@ final class SettingsTests: XCTestCase {
     }
 
     func test_hotkeyModifier_allCases_containsAllModifiers() {
-        XCTAssertEqual(HotkeyModifier.allCases.count, 3)
+        XCTAssertEqual(HotkeyModifier.allCases.count, 4)
         XCTAssertTrue(HotkeyModifier.allCases.contains(.command))
         XCTAssertTrue(HotkeyModifier.allCases.contains(.option))
         XCTAssertTrue(HotkeyModifier.allCases.contains(.control))
+        XCTAssertTrue(HotkeyModifier.allCases.contains(.none))
     }
 
     func test_hotkeyModifier_rawValues() {

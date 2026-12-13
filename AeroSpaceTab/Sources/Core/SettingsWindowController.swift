@@ -334,7 +334,7 @@ public final class SettingsWindowController: NSWindowController {
 
     private func createHotkeyRow(title: String, popup: NSPopUpButton, action: Selector) -> NSView {
         for modifier in HotkeyModifier.allCases {
-            popup.addItem(withTitle: modifier.displayName + "+Tab")
+            popup.addItem(withTitle: hotkeyTitle(for: modifier))
         }
         popup.target = self
         popup.action = action
@@ -344,8 +344,12 @@ public final class SettingsWindowController: NSWindowController {
 
     private func loadHotkeys() {
         let bindings = settings.hotkeyBindings
-        allWindowsHotkeyPopup.selectItem(withTitle: bindings.allWindows.displayName + "+Tab")
-        workspaceWindowsHotkeyPopup.selectItem(withTitle: bindings.currentWorkspace.displayName + "+Tab")
+        allWindowsHotkeyPopup.selectItem(withTitle: hotkeyTitle(for: bindings.allWindows))
+        workspaceWindowsHotkeyPopup.selectItem(withTitle: hotkeyTitle(for: bindings.currentWorkspace))
+    }
+
+    private func hotkeyTitle(for modifier: HotkeyModifier) -> String {
+        modifier == .none ? modifier.displayName : modifier.displayName + "+Tab"
     }
 
     private func loadSettings() {
