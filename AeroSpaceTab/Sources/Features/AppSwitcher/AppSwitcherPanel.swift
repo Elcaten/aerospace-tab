@@ -711,13 +711,15 @@ private final class HorizontalWindowView: NSView {
             ? BadgeView(
                 "\(index + 1)",
                 font: .systemFont(ofSize: 12, weight: .bold),
-                backgroundColor: .systemCyan.withAlphaComponent(0.9)
+                textColor: .labelColor,
+                backgroundColor: .systemCyan.withAlphaComponent(0.8)
             ) : nil
         self.workspaceBadge = workspaceBadgeText.map { workspace in
             BadgeView(
                 workspace,
                 font: .systemFont(ofSize: 12, weight: .medium),
-                backgroundColor: .systemMint.withAlphaComponent(0.9),
+                textColor: .labelColor,
+                backgroundColor: .systemMint.withAlphaComponent(0.75),
                 lineBreakMode: .byTruncatingTail
             )
         }
