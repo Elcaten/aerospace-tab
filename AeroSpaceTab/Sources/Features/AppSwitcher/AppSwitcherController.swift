@@ -192,7 +192,11 @@ public final class AppSwitcherController {
             }
 
             session?.isReady = true
-            panel.setWindows(sortWindows(windows), renderStyle: Settings.shared.renderStyle)
+            panel.setWindows(
+                sortWindows(windows),
+                renderStyle: Settings.shared.renderStyle,
+                showsWorkspaceBadges: scope == .allWorkspaces
+            )
             if backwards {
                 panel.selectPrevious()
             } else {

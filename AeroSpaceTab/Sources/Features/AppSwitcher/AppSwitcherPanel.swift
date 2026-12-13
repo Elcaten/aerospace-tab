@@ -31,6 +31,7 @@ public final class AppSwitcherPanel: NSPanel {
     private var windowViews: [NSView] = []
     private var selectedIndex: Int = 0
     private var renderStyle: RenderStyle = .horizontal
+    private var showsWorkspaceBadges = true
 
     /// All windows (unfiltered)
     private var allWindows: [WindowInfo] = []
@@ -81,9 +82,14 @@ public final class AppSwitcherPanel: NSPanel {
     // MARK: - Public API
 
     /// Updates the panel with new windows and resets selection to first item
-    public func setWindows(_ windows: [WindowInfo], renderStyle: RenderStyle = .horizontal) {
+    public func setWindows(
+        _ windows: [WindowInfo],
+        renderStyle: RenderStyle = .horizontal,
+        showsWorkspaceBadges: Bool = true
+    ) {
         self.allWindows = windows
         self.renderStyle = renderStyle
+        self.showsWorkspaceBadges = showsWorkspaceBadges
         // AppKit draws an outline with the window shadow.
         hasShadow = renderStyle == .list
         contentBox.contentViewMargins = renderStyle == .horizontal ? .zero : listContentMargins
@@ -432,7 +438,12 @@ public final class AppSwitcherPanel: NSPanel {
                 width: itemWidth,
                 height: itemWidth
             )
-            let item = HorizontalWindowView(windowInfo: windowInfo, index: index, frame: itemFrame)
+            let item = HorizontalWindowView(
+                windowInfo: windowInfo,
+                index: index,
+                workspaceBadgeText: showsWorkspaceBadges ? windowInfo.workspace : nil,
+                frame: itemFrame
+            )
             windowViews.append(item)
             contentBox.contentView?.addSubview(item)
         }
@@ -461,8 +472,12 @@ public final class AppSwitcherPanel: NSPanel {
 
         for (index, windowInfo) in windows.enumerated() {
             let rowView = ListWindowRowView(
-                windowInfo: windowInfo, width: panelWidth - (padding * 2), height: rowHeight,
-                index: index)
+                windowInfo: windowInfo,
+                width: panelWidth - (padding * 2),
+                height: rowHeight,
+                index: index,
+                workspaceBadgeText: showsWorkspaceBadges ? windowInfo.workspace : nil
+            )
             windowViews.append(rowView)
             contentBox.contentView?.addSubview(rowView)
         }
@@ -688,7 +703,7 @@ private final class HorizontalWindowView: NSView {
     private let workspaceBadge: BadgeView?
     private let windowInfo: WindowInfo
 
-    init(windowInfo: WindowInfo, index: Int, frame: NSRect) {
+    init(windowInfo: WindowInfo, index: Int, workspaceBadgeText: String?, frame: NSRect) {
         self.windowInfo = windowInfo
         self.imageView = NSImageView()
         self.numberBadge =
@@ -698,7 +713,7 @@ private final class HorizontalWindowView: NSView {
                 font: .systemFont(ofSize: 10, weight: .bold),
                 backgroundColor: .systemGray.withAlphaComponent(0.8)
             ) : nil
-        self.workspaceBadge = windowInfo.workspace.map { workspace in
+        self.workspaceBadge = workspaceBadgeText.map { workspace in
             BadgeView(
                 workspace,
                 font: .systemFont(ofSize: 9, weight: .medium),
@@ -809,7 +824,13 @@ private final class ListWindowRowView: NSView {
         }
     }
 
-    init(windowInfo: WindowInfo, width: CGFloat, height: CGFloat, index: Int) {
+    init(
+        windowInfo: WindowInfo,
+        width: CGFloat,
+        height: CGFloat,
+        index: Int,
+        workspaceBadgeText: String?
+    ) {
         self.windowInfo = windowInfo
         self.imageView = NSImageView()
         self.appNameLabel = NSTextField(labelWithString: "")
@@ -821,7 +842,7 @@ private final class ListWindowRowView: NSView {
                 font: .monospacedDigitSystemFont(ofSize: 11, weight: .medium),
                 textColor: .secondaryLabelColor
             ) : nil
-        self.workspaceBadge = windowInfo.workspace.map { workspace in
+        self.workspaceBadge = workspaceBadgeText.map { workspace in
             BadgeView(
                 workspace,
                 font: .monospacedDigitSystemFont(ofSize: 10, weight: .medium),

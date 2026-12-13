@@ -269,6 +269,69 @@ final class AppSwitcherPanelTests: XCTestCase {
     }
 
     @MainActor
+    func testWorkspaceBadgesFollowTheSwitcherScopeInBothStyles() async throws {
+        let windows = [
+            WindowInfo(windowId: 1, appName: "Safari", windowTitle: "Start Page", workspace: "Dev"),
+            WindowInfo(windowId: 2, appName: "Terminal", windowTitle: "Shell", workspace: "Dev")
+        ]
+        let client = MockAeroSpaceClient()
+        client.getFocusedWorkspaceResult = .success("Dev")
+        client.listWindowsInWorkspaceResult = .success(windows)
+        client.listWindowsResult = .success(windows)
+        var shownPanel: AppSwitcherPanel?
+        let controller = AppSwitcherController(
+            aerospaceClient: client,
+            windowOrderTracker: WindowOrderTracker(),
+            waitForPanel: { _ in },
+            showPanel: { shownPanel = $0 }
+        )
+        let previousStyle = Settings.shared.renderStyle
+        defer {
+            controller.cancel()
+            Settings.shared.renderStyle = previousStyle
+        }
+
+        for style in RenderStyle.allCases {
+            Settings.shared.renderStyle = style
+            await controller.activate(scope: .currentWorkspace)
+            let panel = try XCTUnwrap(shownPanel)
+            XCTAssertEqual(try visibleBadgeTexts(in: panel, style: style), [["1"], ["2"]])
+            XCTAssertEqual(panel.windows.map(\.workspace), ["Dev", "Dev"])
+
+            controller.handleCharacterInput("Terminal")
+            XCTAssertEqual(try visibleBadgeTexts(in: panel, style: style), [["1"]])
+            panel.clearSearch()
+            XCTAssertEqual(try visibleBadgeTexts(in: panel, style: style), [["1"], ["2"]])
+            controller.cancel()
+
+            shownPanel = nil
+            await controller.activate(scope: .allWorkspaces)
+            XCTAssertTrue(shownPanel === panel)
+            XCTAssertEqual(
+                try visibleBadgeTexts(in: panel, style: style), [["1", "Dev"], ["2", "Dev"]])
+            controller.handleCharacterInput("Terminal")
+            XCTAssertEqual(try visibleBadgeTexts(in: panel, style: style), [["1", "Dev"]])
+            controller.cancel()
+        }
+    }
+
+    @MainActor
+    private func visibleBadgeTexts(
+        in panel: AppSwitcherPanel, style: RenderStyle
+    ) throws -> [[String]] {
+        panel.layoutIfNeeded()
+        let content = try switcherContent(in: panel)
+        let items = style == .horizontal
+            ? horizontalItems(in: content)
+            : content.subviews.filter { $0.subviews.first is NSBox }
+        return items.map { item in
+            item.subviews.filter { !$0.isHidden }.compactMap { view in
+                (view.subviews.first as? NSTextField)?.stringValue
+            }
+        }
+    }
+
+    @MainActor
     func testBadgeTextIsCenteredInBothStyles() throws {
         let panel = AppSwitcherPanel()
         let windows = [
